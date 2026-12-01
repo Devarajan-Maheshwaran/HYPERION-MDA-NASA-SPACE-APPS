@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "hyperion-mda"
 version = "0.1.0"
 description = "Local-only research prototype for exploring health telemetry workflows"
+license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = []
 

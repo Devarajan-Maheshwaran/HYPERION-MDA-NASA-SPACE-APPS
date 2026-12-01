@@ -10,6 +10,7 @@
   <img src="https://img.shields.io/badge/verification-1187%20%2B%20565%20checks-2ea44f" alt="1187 M6 checks and 565 conformal checks pass">
   <img src="https://img.shields.io/badge/results-SHA%20256%20pinned%2C%20reproducible-blueviolet" alt="Committed results are pinned and re-derived by a stdlib verifier">
   <img src="https://img.shields.io/badge/runs-100%25%20offline-2ea44f" alt="Runs fully offline">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="MIT licence"></a>
   <img src="https://img.shields.io/badge/status-research%20prototype%20%C2%B7%20not%20a%20medical%20device-orange" alt="Research prototype, not a medical device">
 </p>
 
@@ -293,6 +294,11 @@ jsdom); there is still no real-browser E2E coverage, which is a stated gap rathe
 
 * **One fixed split, 4 versus 4 subjects.** No cross-fitting and no variance across which subjects are held
   out. The reported differences are not robust to re-drawing the split, and nothing here claims otherwise.
+  This is not hypothetical: A1's advantage over A0 exists only while `s4_run` is pooled in. Participant-macro
+  MAE over all eight participants is A1 23.671031 against A0 24.177234; excluding that one condition it is
+  A0 16.687275 against A1 17.459504. With n = 8, a single record decides the sign of the comparison, which
+  is why the repository reports the number and its sensitivity side by side
+  (`results/hyperion_run_manifest.json:gate_diagnostics.headline_sign_flip`) instead of the number alone.
 * **n = 8 terrestrial adults**, chest-ECG-derived reference HR, `RECORDED` lanes only. No astronaut data
   exists in this repository; no microgravity effect is measured or modelled.
 * **Marginal coverage on new subjects is not claimed.** Empirical coverage of the nominal 90 % interval on
@@ -305,12 +311,35 @@ jsdom); there is still no real-browser E2E coverage, which is a stated gap rathe
   The frozen B1 activity head was rejected as a σ̂ input for exactly this reason and because it is
   anti-informative on held-out subjects (median |error| 7.88 bpm on `D_cal` runs versus 27.28 bpm on `D_test`
   runs) — recorded in `conformal-protocol.json:sigma_model.rejected_candidates_recorded_before_running`.
-  The amplitude-free frozen feature set (protocol key `no_raw_amplitude_features: true`) is a constraint the
-  σ̂ model cannot escape: scoring with the oracle scale σ̂ = |error| would give 2.45 bpm at 13.8 % coverage, so
-  the headroom exists and the information does not.
-* **Disclosed selection:** τ_operating = 110 bpm was chosen after looking at `D_test` curves; AURC and the full
-  τ and α sweeps, not that point, carry the conclusion. The predictions are rounded to 6 decimals in the
-  committed CSVs, so MAE cannot be re-derived from signals here.
+  Ungateable in the same direction: the shipped training-free gate gates what it has. Its σ̂ is a
+  per-subject offset detector, not a per-window error detector —
+  `results/hyperion_run_manifest.json:gate_diagnostics` records corr(σ̂, |error|) = **0.589883 on `D_cal` but
+  0.034298 on `D_test`** (corr(σ̂, motion share) = −0.669751), and σ̂ falls below 10 bpm on 776 of the 1183
+  evaluation windows. The amplitude-free frozen feature set (protocol key `no_raw_amplitude_features: true`)
+  is the guard rail this σ̂ model cannot escape: scoring with the oracle scale σ̂ = |error| would give
+  2.45 bpm at 13.8 % coverage, so the headroom exists and the information does not. **Presented as a finding,
+  not as a defect to be patched in the conclusion:** the honest reading is that n = 8 subjects do not carry
+  enough subject-diverse error structure to learn a generalising per-window scale, and no amount of
+  re-weighting on this data changes that.
+* **Disclosed selection, mitigated rather than hidden.** τ_operating = 110 bpm was chosen after looking at
+  `D_test` curves, and the 0.4 / 0.6 regime cuts were set the same way. No point estimate carries the
+  conclusion: the full τ sweep (40–200 bpm in 10 bpm steps, `results/hyperion_risk_coverage.csv`), the α sweep
+  (0.05–0.70, `results/hyperion_alpha_sweep.csv`) and the equal-tertile sensitivity slices are published so a
+  reader can see whether the conclusion survives the choice of operating point — and the sweep says two
+  things at once. **The ranking is not α-invariant.** At the pre-declared α = 0.10 the straddle rule is the
+  worse rule: accepted MAE 36.538821 on 10.7 % of windows, against 20.447685 for accepting everything. At
+  α = 0.50 it is still worse than ungated (22.298299) and only looks competitive against R3's straddle rule
+  (22.518002) because both are now abstaining rarely — 197 and 152 of 367 true alarms held. The *width* rule
+  is the one that degenerates as α rises: from α = 0.30 its interval is too narrow to reach τ = 110, so it
+  abstains on 7 of the 1183 windows for R4 and on none at all for R3 — coverage 1.000000 because nothing is
+  held, not because nothing is wrong. What is stable across α is the price. The straddle rule stays worse
+  than ungated while it still abstains at all, and holds 367, 350, 331 and 297 true alarms at α = 0.05, 0.10,
+  0.20 and 0.30. The width rule does clear the ungated baseline, but only by margins under 1 bpm — 19.746644,
+  19.948234 and 20.237215 at α = 0.05, 0.10 and 0.20 — bought by holding 196, 110 and 41 true alarms
+  respectively. The
+  mitigation bounds the risk from the selection; it does not make the choice pre-registered, and the
+  protocol records it under `disclosure`. The predictions are rounded to 6 decimals in the committed CSVs, so
+  MAE cannot be re-derived from signals here.
 * **The features track activity, not pulse.** Pooled MAE: A1 (frozen DSP) 19.992496, A3 (PPG plus
   acceleration ridge) 28.588796, A5 (acceleration-only ridge) 29.036681. In the high-motion regime A5
   (22.531508) is *better* than A3 (25.478283) and indistinguishable from A1 (22.951241): when motion dominates,

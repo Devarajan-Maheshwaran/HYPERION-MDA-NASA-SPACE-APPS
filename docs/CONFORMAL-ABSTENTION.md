@@ -226,8 +226,15 @@ for replacing threshold alarm logic with interval-valued logic, and against clai
 * **The regime labels are not available to a live gate.** `run` is a protocol condition; the best
   input-only run detector tested on the 19 records reaches precision 1.000 / recall 0.683 and is
   reported descriptively only.
-* **τ_operating = 110 bpm was picked after looking at `D_test` curves.** Disclosed in
-  `protocol.json:disclosure`; AURC and the full sweep, not that point, carry the conclusion.
+* **τ_operating = 110 bpm was picked after looking at `D_test` curves**, and the 0.4 / 0.6 regime cuts with
+  it. Disclosed in `protocol.json:disclosure`; the AURC and the full τ and α sweeps, not that point, carry the
+  conclusion. The sweep also bounds the exposure honestly: the *ranking* of the four rows is not α-invariant
+  (the straddle rule loses to ungated at α = 0.10, the width rule is a no-op from α = 0.30 because a 39.7 bpm
+  interval never reaches τ = 110), so what the sweep supports is the cost of abstaining, not one winner.
+* **One record decides the sign of the headline comparison.** Participant-macro MAE is A1 23.671031 against
+  A0 24.177234 over all eight participants, and A0 16.687275 against A1 17.459504 once `s4_run` is removed
+  (`results/hyperion_run_manifest.json:gate_diagnostics.headline_sign_flip`). At n = 8 that is a sensitivity
+  result, not a nuisance: it is why no accuracy win is claimed anywhere in this document.
 * **Reference values are rounded** to 6 decimal places in the committed CSVs, so MAE cannot be re-derived
   from the signals here; the study consumes the CSVs as the source of truth and pins their hashes.
 * **The width metric is reported both ways** (over all sliced windows and over accepted windows), because
