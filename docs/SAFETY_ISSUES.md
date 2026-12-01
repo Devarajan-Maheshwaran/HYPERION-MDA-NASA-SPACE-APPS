@@ -125,7 +125,7 @@ are hashed (`note_sha256`) before anchoring; PVT/calibration audit entries store
 ## S10 — Demo-grade authentication
 
 Role switching is a header, not an identity. Anyone can select any role. This is stated in the UI
-banner and in `README-API.md`. It must not be deployed as an access-control boundary.
+banner and in `docs/API-CONTRACT.md`. It must not be deployed as an access-control boundary.
 
 ## S11 — Lanes never merge
 

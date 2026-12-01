@@ -9,7 +9,7 @@ consumers share it, deliberately:
 * the offline study in `experiments/conformal/`, which uses the same `split_conformal_quantile`
   on RECORDED non-astronaut calibration windows (`experiments/m6/outputs/`). That study is the
   only place in the repository where a finite-sample coverage number is measured against a
-  held-out subject split; see `docs/CONFORMAL-ABLATION.md`.
+  held-out subject split; see `docs/CONFORMAL-ABSTENTION.md`.
 
 There is no neural predictor and no MC-dropout sigma_epistemic anywhere; that field stays
 NOT_AVAILABLE. The adaptive helpers below take sigma as an input from the caller -- this

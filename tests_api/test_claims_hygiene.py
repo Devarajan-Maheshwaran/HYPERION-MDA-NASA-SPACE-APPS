@@ -239,5 +239,77 @@ class CommsHonestyTests(unittest.TestCase):
                             f"unqualified astronaut-data claim near: {window!r}")
 
 
+class DocumentedPathTests(unittest.TestCase):
+    """Documentation is navigated by humans; a dangling path wastes their time silently.
+
+    Every markdown path, and every document name written inside a docstring or source comment,
+    has to exist. Two such pointers had already rotted before this test existed -- one in
+    ``api/conformal.py`` aimed at an ABLATION doc that was never written, one in
+    ``docs/SAFETY_ISSUES.md`` at a README that does not exist -- so both a prose claim about the
+    code and a pointer for a human reader are only as good as the file they name.
+    """
+
+    MARKDOWN = re.compile(r"\[([^\]]*)\]\(([^)]+)\)")
+    DOC_MENTION = re.compile(r"((?:[A-Za-z0-9_-]+/)*)([A-Za-z0-9_.-]+\.md)")
+    REPO_SOURCES = ("api", "src", "experiments", "scripts", "tests", "tests_api", "demo-evidence")
+
+    def _source_files(self):
+        import subprocess
+        files = []
+        for folder in self.REPO_SOURCES:
+            files += [p for p in (ROOT / folder).rglob("*.py")]
+        files += [ROOT / "backend_api.py", ROOT / "run.py"]
+        # Prose points at files too, so the docs are scanned as well as the code.
+        files += [ROOT / rel for rel in subprocess.run(["git", "ls-files", "*.md"], cwd=ROOT,
+                                                      capture_output=True, text=True,
+                                                      check=True).stdout.split()]
+        return [p for p in files if "__pycache__" not in str(p) and p.resolve() != Path(__file__).resolve()]
+
+    def test_markdown_links_resolve(self):
+        import subprocess
+        tracked = subprocess.run(["git", "ls-files", "*.md"], cwd=ROOT, capture_output=True,
+                                 text=True, check=True).stdout.split()
+        self.assertGreater(len(tracked), 10, "expected the repository's markdown docs")
+        broken = []
+        for rel in tracked:
+            path = ROOT / rel
+            if not path.is_file():
+                broken.append(f"{rel}: listed by git but absent on disk")
+                continue
+            for match in self.MARKDOWN.finditer(path.read_text(encoding="utf-8", errors="ignore")):
+                target = match.group(2).strip()
+                if target.startswith(("http://", "https://", "mailto:", "#")):
+                    continue
+                target = target.split("#")[0].split("?")[0]
+                if not target:
+                    continue
+                if not (path.parent / target).resolve().exists():
+                    broken.append(f"{rel}: [{match.group(1)[:40]}]({target})")
+        self.assertEqual(broken, [], "broken local markdown links: " + "; ".join(broken))
+
+    def test_doc_names_written_in_source_exist(self):
+        missing = []
+        for path in self._source_files():
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for match in self.DOC_MENTION.finditer(text):
+                prefix, name = match.group(1), match.group(2)
+                # only names that look like this repo's own documentation
+                if not any(ch.isupper() for ch in name):
+                    continue
+                rel = path.relative_to(ROOT).as_posix()
+                if prefix:                       # written with its directory already
+                    candidates = [ROOT / prefix / name, path.parent / prefix / name]
+                else:
+                    # A bare name may be a shorthand defined earlier in the same document
+                    # (e.g. "RA" for reference-material/02-...), so accept it if a file of
+                    # that name exists anywhere. Rot is a name that exists nowhere.
+                    candidates = [ROOT / "docs" / name, ROOT / name, path.parent / name]
+                    candidates += list(ROOT.rglob(name))
+                if not any(c.is_file() for c in candidates):
+                    missing.append(f"{rel}: {match.group(0)}")
+        self.assertEqual(missing, [], "source points at .md files that do not exist: "
+                         + "; ".join(sorted(set(missing))))
+
+
 if __name__ == "__main__":
     unittest.main()

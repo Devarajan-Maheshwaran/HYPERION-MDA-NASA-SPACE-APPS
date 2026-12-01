@@ -94,9 +94,17 @@ artifact was modified.
   index it was keyed to.
 - **Verification.** `run_ablation.py --check` recomputes both result tables cell by cell;
   `verify_ablation.py` re-derives every cell from the per-window audit trail with the standard library only
-  and cross-checks two aggregates against `experiments/m6/outputs/` (565 checks). 353 Python tests pass,
+  and cross-checks two aggregates against `experiments/m6/outputs/` (565 checks). 355 Python tests pass,
   49 skip, 207 subtests pass (`scripts/report_counts.py`: 27 new pytest functions in
   `experiments/conformal/tests/`, 37 cases once parametrisation is expanded); `experiments/m6/verify_m6.py` still reports 1187 checks, 0 failed.
+- **Dangling-doc pointers fixed, and a test now prevents them.** `api/conformal.py` aimed at an
+  ABLATION study that was never written (the shipped one is `docs/CONFORMAL-ABSTENTION.md`), and
+  `docs/SAFETY_ISSUES.md` at a README that does not exist (the material it cites is in
+  `docs/API-CONTRACT.md`). Both now resolve, and
+  `tests_api/test_claims_hygiene.py::DocumentedPathTests` fails if any markdown link or any document name
+  written in source stops resolving. The guard was validated by re-introducing both failures and watching
+  each one be reported — a check that cannot fail is not a check. Its own description is deliberately written
+  without naming the dead files, because a scan of prose cannot tell an example from a pointer.
 - **Runtime re-verified after the change.** Because `api/conformal.py` is imported by the workstation, the
   live path was exercised too, not only the unit suites: `backend_api.py` (which rebuilds the SPA with
   `npm ci && npm run build`, `tsc --noEmit` clean), then `scripts/smoke_workstation.py --base
