@@ -1,11 +1,16 @@
 # Experiment design and decision record
 
-This is the record of **what was asked, what was chosen, what was rejected, and how to re-run it**. It is
-deliberately not a results table: the numbers live in `results/`, and every one of them is re-derived from
-committed bytes by `experiments/conformal/verify_ablation.py` on demand.
+This is the record of **what was asked, what was chosen, what was rejected, and how to re-run it** for a
+post-hackathon engineering audit. It is deliberately not a results table: the numbers live in `results/`, and
+every one of them is re-derived from committed bytes by `experiments/conformal/verify_ablation.py` on demand.
 
-Read this if you want to know *why* the study is shaped the way it is, or to defend a choice in it. For the
-findings themselves see [`CONFORMAL-ABSTENTION.md`](CONFORMAL-ABSTENTION.md); for the frozen upstream protocol
+**What this is not.** It is not a finished study. The cohort is 8 participants, there is one split, and the raw
+waveforms are not available, so the conformal stage is scaffolding whose guarantee is vacuous at this sample
+size (see §3.0) rather than a validated method. The audit is useful because it says precisely where the
+prototype's error lives and precisely why the obvious fix needs data the hackathon did not have.
+
+Read this if you want to know *why* the audit is shaped the way it is, or to defend a choice in it. For the
+full per-slice detail see [`CONFORMAL-ABSTENTION.md`](CONFORMAL-ABSTENTION.md); for the frozen upstream protocol
 see [`M6-LOPO-PROTOCOL.md`](M6-LOPO-PROTOCOL.md).
 
 **Every factual claim in this document is sourced in brackets to the committed file it came from.** Values are
@@ -22,11 +27,14 @@ rounded to 3 significant figures where prose reads better; the artifact is the a
 | **3. Conformal abstention study** | The research question this document describes: can a calibrated uncertainty gate decide *when not to assert* a heart-rate alarm? Answer: not on this data. | After submission |
 
 The ordering matters for how the work should be read. Stage 1 is an engineering prototype shipped under a
-deadline. Stages 2–3 are the scientific follow-up, and they are the part with methodological claims attached.
+deadline and is the deliverable. Stages 2–3 are a diagnostic performed afterwards on the same data — they
+carry no new algorithm and make no population-level claim.
 
-The headline finding of stage 3 is negative — a 90 % conformal interval on this signal is wider than the
-clinical decision boundary it is supposed to guard, so the gate holds real alarms rather than filtering bad
-ones. That result is reported as found; see §4.
+What the audit establishes is narrow and, I think, worth writing down: the pooled error comparison was an
+average of two populations with opposite orderings, and a calibrated abstention gate at this cohort size
+cannot tell a good window from a bad one. The second point follows from the sample size rather than from a
+discovery, which is why stage 3 is presented as scaffolding for a larger cohort and not as a result; see §3.0
+and §4.
 
 ---
 
@@ -122,6 +130,31 @@ python experiments/conformal/verify_ablation.py     # 565 checks, standard libra
 **Questions.** Can a split-conformal gate, calibrated on a subject-disjoint fold, decline windows that
 cannot support an alarm decision — and at what cost in coverage (Q2)? Does a signal-aware width buy anything
 over a constant one (Q3)? `[conformal-protocol.json: study_questions.Q2, Q3]`
+
+### 3.0 Why the guarantee is vacuous at this sample size
+
+Split conformal calibration takes the `ceil((m+1)(1-α))`-th smallest conformity score, where `m` is the number
+of exchangeable calibration units, and returns a finite interval only when that index is at most `m`. The
+requirement is therefore `ceil((m+1)(1-α)) <= m`, which at α = 0.10 means:
+
+| α | Minimum `m` for a finite interval | This study |
+| ---: | ---: | :--- |
+| 0.05 | 19 | 4 subjects |
+| **0.10** | **9** | **4 subjects** |
+| 0.20 | 4 | 4 subjects (marginal) |
+
+At the pre-declared α = 0.10 the calibration set holds 4 subjects, so the index falls outside the sample and
+the honest interval is `[0, ∞)`. What the code returns is the largest observed score, which is not a
+distribution-free 90 % bound — it is a heuristic that happens to be finite.
+
+The 2149 calibration *windows* do give `m = 2149` numerically. That substitution is what the study tests and
+what the measurement rejects: consecutive windows from one participant overlap by 6 s and share that
+participant's error offset, so they are not exchangeable units. The evidence is in the manifest — corr(σ̂, |e|)
+is 0.59 on the calibration subjects and 0.034 on held-out ones — and it is why the negative result belongs to
+the sample size, not to the method.
+
+Closing the gap requires a subject-disjoint cohort well past nine, which for this task means raw waveforms from
+a larger wearable-exercise corpus (PPG-DaLiA, TROIKA) rather than further analysis of these eight participants.
 
 ### 3.1 The split
 
