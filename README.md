@@ -1,381 +1,173 @@
 <h1 align="center">HYPERION-MDA</h1>
-<h3 align="center">Offline-first crew health workstation with a measured uncertainty gate on motion-corrupted heart rate</h3>
+<h3 align="center">An offline-first crew health workstation, and a measured check on whether its heart-rate alarms can be trusted</h3>
 
 <p align="center">
-  <a href="https://www.spaceappschallenge.org/"><img src="https://img.shields.io/badge/NASA%20Space%20Apps-Crew%20Health%20Monitoring-0B3D91?logo=nasa&amp;logoColor=white" alt="NASA Space Apps Challenge"></a>
-  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/FastAPI-0.163.1-009688?logo=fastapi&amp;logoColor=white" alt="FastAPI 0.163.1">
-  <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&amp;logoColor=black" alt="React 18">
-  <img src="https://img.shields.io/badge/tests-356%20passed%20%C2%B7%2049%20skipped-2ea44f" alt="356 Python tests pass, 49 skip">
-  <img src="https://img.shields.io/badge/verification-1187%20%2B%20565%20checks-2ea44f" alt="1187 M6 checks and 565 conformal checks pass">
-  <img src="https://img.shields.io/badge/results-SHA%20256%20pinned%2C%20reproducible-blueviolet" alt="Committed results are pinned and re-derived by a stdlib verifier">
-  <img src="https://img.shields.io/badge/runs-100%25%20offline-2ea44f" alt="Runs fully offline">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/NASA%20Space%20Apps-Challenge%20entry-0B3D91?logo=nasa&amp;logoColor=white" alt="NASA Space Apps Challenge entry">
+  <img src="https://img.shields.io/badge/research-follow--up%20study-blueviolet" alt="Follow-up research study">
+  <img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="MIT licence">
   <img src="https://img.shields.io/badge/status-research%20prototype%20%C2%B7%20not%20a%20medical%20device-orange" alt="Research prototype, not a medical device">
 </p>
 
-> Research prototype. Not a medical device, not clinically validated, no live astronaut sensor. No
-> flight qualification is claimed. Every simulated value is badged **Simulated** in the UI and the API;
-> every recorded value is badged **RECORDED**. The heart-rate numbers in this file come from
-> `RECORDED`, non-astronaut terrestrial data and are not coverage-transferable to crew.
+> **Research prototype. Not a medical device.** No astronaut data, no clinical validation, no flight
+> qualification. Every simulated value is badged **Simulated**; every recorded value is badged **RECORDED**.
+> The heart-rate numbers below come from eight terrestrial adults doing laboratory exercise.
 
 ---
 
-## <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B3D91" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 12h3l2-7 3 14 3-11 2 4h5"/></svg> Headline result, stated before the demo
+## What this is
 
-The repository's heart-rate pathway was reported as MAE **23.67 bpm** against a no-signal baseline of
-**24.18 bpm**. That comparison is not weak evidence of a small win; it is a *pooled* statistic over two
-populations of windows that behave oppositely. This project now measures that directly, and adds a
-distribution-free abstention gate to test whether the structure can be exploited.
+**Built for the NASA Space Apps Challenge**, then studied afterwards. The two halves are separate, and reading
+them in that order is the honest way round:
 
-The headline is a **negative result, reported as such**: at the pre-declared level 1 − α = 0.90, adaptive
-split-conformal abstention does **not** improve accuracy on this data — its AURC is *worse* than not
-gating at all. The reason is measured, not speculated about, and is the most useful thing here.
+1. **A working workstation.** An offline-first crew health console: physiological lanes that are visibly
+   separated (simulated / injected / recorded), alarm gates with explicit thresholds, an audit trail, and a
+   React UI served from the same port as the API. It runs with no network and no third-party runtime
+   dependencies.
+2. **A follow-up study.** The workstation asserts heart-rate alarms. The obvious question is whether those
+   assertions can be trusted when the wrist signal is corrupted by motion. That question, and its negative
+   answer, is the research contribution.
 
-Ablation, `D_test` (subjects s5, s6, s8, s9; n = 1183 windows; estimator A1; α = 0.10) — copied from
-[`results/hyperion_ablation_metrics.csv`](results/hyperion_ablation_metrics.csv) to the decimal — the block
-below is emitted verbatim by `python experiments/conformal/make_tables.py`, and a test fails if this file and
-the CSV ever disagree:
+---
+
+## The three things worth knowing
+
+**1. The headline number was hiding its own structure.** The pipeline reported an error of **23.7 bpm**
+against a do-nothing baseline of **24.2 bpm** — a difference too small to read. Split by motion intensity,
+it is not one number at all. The estimator wins comfortably when the subject is calm (**20.5** against the
+baseline's **23.7**) and *loses* in the high-motion regime (**22.95** against **19.19**): during hard
+exercise, a predictor that knows nothing about the pulse is better than one that reads a corrupted one.
+Averaging those two populations produced a number that describes neither.
+
+**2. A calibrated "should I hold this alarm?" gate does not work on this data — and the reason is measurable.**
+A 90 % conformal interval here is **106 bpm wide**, wider than the gap between a normal and a dangerous heart
+rate. So the gate cannot separate good windows from bad: its scale estimate correlates **0.59** with error on
+the subjects it was calibrated on, but **0.03** on the subjects it was applied to. It ends up holding
+**331 of 367** real alarms — not filtering noise, silencing the alarm.
+
+**3. Both results are checkable, not asserted.** Every number is regenerated from committed CSVs by a
+standard-library verifier that shares no code with the analysis, and the documents are tested against those
+CSVs so no figure can drift.
+
+---
+
+## The ablation, in one table
+
+Four configurations, same held-out subjects (n = 1183 windows), same estimator. `Coverage` is the fraction of
+windows the gate lets through; `True alarms held` counts real alarms it suppressed.
 
 <!-- BEGIN ablation (generated by experiments/conformal/make_tables.py; do not edit) -->
 | Config | Gate rule | Coverage | Accepted MAE | Participant-macro MAE [95 % CI] | p90 abs. error | Mean interval width | Empirical coverage of the nominal interval | Decision flip | True alarms held | AURC |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| R1 Unconstrained | none: gate never abstains | 1.000000 | 20.447685 | 18.547856 [10.922170, 26.044566] | 40.906830 | — | — | 0.416737 | 0 | 21.560414 |
-| R2 Legacy `if`/`else` | legacy if/else: RECORDED_RR_SCREEN (api/gates.gate1_sensor recorded-lane branch) | 0.997464 | 20.486529 | 18.554598 [10.942398, 26.044566] | 40.964627 | — | — | 0.417797 | 0 | 21.560396 |
-| R3 Homoscedastic conformal | straddle: hold when C(x) crosses an alarm line | 0.006762 | 63.973324 | 63.973324 [63.973324, 63.973324] | 67.157548 | 106.014310 | 0.951817 | 1.000000 | 359 | 21.560414 |
-| R4 Adaptive conformal | straddle: hold when C(x) crosses an alarm line | 0.106509 | 36.538821 | 36.004344 [22.570244, 49.438444] | 69.921304 | 75.455365 | 0.809806 | 0.571429 | 331 | 22.207932 |
-| R3 Homoscedastic conformal | width: hold when \|C(x)\| > tau_clinical = 110 bpm | 1.000000 | 20.447685 | 18.547856 [10.922170, 26.044566] | 40.906830 | 106.014310 | 0.951817 | 0.416737 | 0 | 21.560414 |
-| R4 Adaptive conformal | width: hold when \|C(x)\| > tau_clinical = 110 bpm | 0.826712 | 19.948234 | 19.021139 [10.962199, 27.018315] | 40.238819 | 75.455365 | 0.809806 | 0.406953 | 110 | 22.207932 |
+| R1 Unconstrained | none: gate never abstains | 1.00 | 20.45 | 18.55 [10.92, 26.04] | 40.91 | — | — | 0.42 | 0.00 | 21.56 |
+| R2 Legacy `if`/`else` | legacy if/else: RECORDED_RR_SCREEN (api/gates.gate1_sensor recorded-lane branch) | 1.00 | 20.49 | 18.55 [10.94, 26.04] | 40.96 | — | — | 0.42 | 0.00 | 21.56 |
+| R3 Homoscedastic conformal | straddle: hold when C(x) crosses an alarm line | 0.01 | 63.97 | 63.97 [63.97, 63.97] | 67.16 | 106.01 | 0.95 | 1.00 | 359.00 | 21.56 |
+| R4 Adaptive conformal | straddle: hold when C(x) crosses an alarm line | 0.11 | 36.54 | 36.00 [22.57, 49.44] | 69.92 | 75.46 | 0.81 | 0.57 | 331.00 | 22.21 |
+| R3 Homoscedastic conformal | width: hold when \|C(x)\| > tau_clinical = 110 bpm | 1.00 | 20.45 | 18.55 [10.92, 26.04] | 40.91 | 106.01 | 0.95 | 0.42 | 0.00 | 21.56 |
+| R4 Adaptive conformal | width: hold when \|C(x)\| > tau_clinical = 110 bpm | 0.83 | 19.95 | 19.02 [10.96, 27.02] | 40.24 | 75.46 | 0.81 | 0.41 | 110.00 | 22.21 |
 <!-- END ablation -->
 
-Read the last three rows as a diagnosis, not a leaderboard:
-
-* A 90 % interval on this signal is **106.014310 bpm** wide (R3, constant scale). The whole useful span of
-  heart rate is about 160 bpm. An alarm threshold at 115 bpm inside a 106 bpm interval is not decidable,
-  so R3 abstains on 99.3 % of windows and R4 on 89.3 %.
-* Where R4 does accept, it accepts **worse** windows: accepted MAE 36.538821 against 20.447685 ungated,
-  p90 69.921304 against 40.906830. Its AURC 22.207932 is the worst of the four.
-* The fitted scale is subject-specific, not signal-specific: corr(σ̂, |error|) is **0.589883** on the
-  calibration subjects and **0.034298** on the held-out ones. And it is anti-correlated with the motion
-  index it was meant to key on: corr(σ̂, interference share) = **−0.669751** on `D_test`, so the gate
-  abstains *least* where the estimator is *worst*. (`gate_diagnostics` in
-  [`results/hyperion_run_manifest.json`](results/hyperion_run_manifest.json) — every number in this section
-  is in a committed CSV or in that manifest.)
-
-Full method, stratified audit, α sweep and threats:
-[docs/CONFORMAL-ABSTENTION.md](docs/CONFORMAL-ABSTENTION.md).
-
-![Risk-coverage curves for the four configurations](docs/assets/risk_coverage_curve.svg)
-
-*Accepted MAE against coverage for each gate, each curve ranked by that gate's own abstention statistic,
-so no operating point is chosen inside the figure. Open circles are the rows in the table above.*
+**How to read it.** A gate helps only if what remains is *easier*. R4 keeps 11 % of the windows and the error
+on those windows is still **36.5 bpm** — worse than accepting everything. The interval that carries the
+nominal guarantee is **106 bpm wide**, so an alarm line at 115 bpm sits inside almost every interval and the
+straddle rule abstains everywhere. The one row that does clear the baseline (width rule, 19.95) clears it by
+**0.5 bpm** and holds 110 real alarms to get there. Values are shown to 2 decimals for reading; the CSVs carry
+6 so the verifiers can compare exactly.
 
 ---
 
-## <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B3D91" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="9"/></svg> Method: adaptive split-conformal abstention gate
-
-Frozen in advance in
-[`experiments/conformal/conformal-protocol.json`](experiments/conformal/conformal-protocol.json), which
-refuses to run if the five input artifacts change (their SHA-256 is pinned; `experiments/m6/verify_m6.py`
-independently certifies those artifacts with 1187 checks).
-
-Conformity scores on a disjoint calibration fold, one fixed participant-level split
-(`D_cal` = s1,s2,s3,s4, n = 2149; `D_test` = s5,s6,s8,s9, n = 1183):
-
-$$s_i = \frac{\left| y_i - \hat{y}_i \right|}{\hat{\sigma}(x_i)}, \qquad
-\hat{q} = s_{\left(\left\lceil (n+1)(1-\alpha)\right\rceil\right)}, \qquad 1-\alpha = 0.90$$
-
-The scale model is a ridge regression on log absolute error with a log link, four input-only features,
-and a floor at 1.0 bpm that measurement shows is never binding (σ̂ minimum 1.548781 bpm):
-
-$$\hat{\sigma}(x) = \max\!\Big(1.0,\; \exp\big(\theta_0 + \theta^{\mathsf T} z(x)\big)\Big),
-\qquad \text{log-scale } R^2 = 0.177071$$
-
-$$\mathcal{C}(x) = \big[\hat{y}(x) - \hat{q}\,\hat{\sigma}(x),\;\; \hat{y}(x) + \hat{q}\,\hat{\sigma}(x)\big]$$
-
-Two abstention rules are reported, because the width rule alone is degenerate at this coverage level:
-
-$$\textbf{straddle (primary)}:\quad \text{hold} \iff \exists\, t \in \{115, 180\}\ :\ \text{lower} < t \le \text{upper}$$
-$$\textbf{width (as specified)}:\quad \text{hold} \iff \left|\mathcal{C}(x)\right| > \tau,\qquad \tau \in [20, 200]\ \text{bpm swept},\ \tau_{\text{operating}} = 110\ \text{bpm}$$
-
-`ACTIVE` when the interval lies entirely at or above the alert line, `NOMINAL` entirely below,
-`ABSTAIN (HOLD)` when it straddles. A window estimated at ≥ 180 bpm is never held: the shipped hard
-ceiling outranks the gate. Both rules are implemented once, in
-[`api/conformal.py`](api/conformal.py), and the study's vectorised gate is checked against that scalar
-implementation on **all 1183** held-out windows with zero disagreements required.
-
-| Protocol element | Value |
-| :--- | :--- |
-| Estimator | A1 — frozen M5 peak-interval DSP, training-free, amplitude-free feature set |
-| Misalignment level | 1 − α = 0.90 declared before the run; α swept 0.05–0.70 as a declared dimension |
-| σ̂ features | log1p(interference band share), spectral shape confusion, log(accel magnitude), log1p(PPG peak concentration) |
-| σ̂ rejected | inverse motion ratio, PPG↔ACC spectral lock, raw `accel_mag` multiplier, the frozen B1 activity head (leakage) |
-| Alarm lines | 115 bpm and 180 bpm, read from `api/gates.py` constants, asserted equal in a test |
-| Interval | participant-macro MAE with the frozen M6 bootstrap, 10 000 resamples, seed 20261115 |
-| Runtime | under 0.4 s for the whole build on the verification machine (exact figure: `results/hyperion_run_manifest.json:runtime_ms`); matplotlib and Pillow are used only for the figures |
-
----
-
-## <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B3D91" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20V9M10 20V4M16 20v-8M22 20H2"/></svg> Stratified failure audit: where 23.67 comes from
-
-Windows are sliced by an **input-only** index — accelerometer relative band power in the 1.50–3.00 Hz
-cadence-interference band — never by the reference HR or the error. Declared cuts 0.4 / 0.6, equal-size
-tertiles as the sensitivity analysis. From
-[`results/hyperion_strata_metrics.csv`](results/hyperion_strata_metrics.csv) (all 3332 primary windows):
-
-<!-- BEGIN strata (generated by experiments/conformal/make_tables.py; do not edit) -->
-| Slice | n | A1 MAE | A1 offset-corrected MAE | share of total abs. error | A1 p90 | median ref HR | run share | A0 MAE |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| All windows (pooled as in the original finding) | 3332 | 19.992496 | 14.598909 | 1.000000 | 49.658765 | 99.096774 | 0.219688 | 21.387004 |
-| Low Motion | 1694 | 20.494440 | 14.748235 | 0.521168 | 48.771616 | 94.961587 | 0.005903 | 23.673142 |
-| Moderate Motion | 842 | 16.185546 | 10.239780 | 0.204582 | 40.110248 | 106.666667 | 0.223278 | 18.860172 |
-| High Exertion / Motion-Cadence Overlap | 796 | 22.951241 | 12.243363 | 0.274250 | 61.932246 | 101.386139 | 0.670854 | 19.194635 |
-| motion tertile 1 | 1111 | 22.943460 | 14.758422 | 0.382649 | 51.622737 | 95.700935 | 0.003600 | 25.874677 |
-| motion tertile 2 | 1110 | 14.926526 | 11.185991 | 0.248719 | 33.998561 | 97.834395 | 0.059459 | 18.679931 |
-| motion tertile 3 | 1111 | 22.102944 | 11.945690 | 0.368631 | 61.352743 | 103.087248 | 0.595860 | 19.603967 |
-| `walk` (protocol label) | 1097 | 22.170021 | 9.462436 | 0.365091 | 48.345924 | 83.027027 | 0.000000 | 23.402784 |
-| `run` (protocol label) | 732 | 31.470187 | 12.541177 | 0.345811 | 84.186408 | 111.304348 | 1.000000 | 27.000556 |
-| `low_resistance_bike` (protocol label) | 871 | 12.942895 | 10.538441 | 0.169230 | 34.102527 | 107.789474 | 0.000000 | 17.309462 |
-| `high_resistance_bike` (protocol label) | 632 | 12.634568 | 11.071832 | 0.119869 | 38.656772 | 119.069767 | 0.000000 | 17.005845 |
-<!-- END strata -->
-
-* **The 23.67 is a participant-macro average, not a window average.** A1's macro MAE is 23.671031 while its
-  pooled MAE over the same 3332 windows is 19.992496: one subject at 67.151716 dominates the macro number,
-  and four subjects make that statistic unstable. A1 is also the frozen DSP (`m6-lopo-config.json`,
-  type `m5_dsp_hr_frozen`) and not a ridge model — the ridge models are A3, A4 and A5, which the previous
-  version of this README conflated with it. And the sign of the comparison is not stable: A1 beats A0 pooled
-  (19.992496 against 21.387004) but loses in Low Motion (20.494440 against 23.673142), and dropping the one
-  condition `s4_run`, where A0's per-record level offset lives, reverses the macro comparison outright
-  (A0 16.687275 < A1 17.459504) — both recomputed in
-  `results/hyperion_run_manifest.json:gate_diagnostics.headline_sign_flip` so this is checkable, not a claim
-  about a past conversation.
-* **The motion index is a composition descriptor, not a difficulty axis.** Mean |error| across five quantile
-  slices of the index is 23.961602 / 20.056450 / 14.113072 / 18.273884 / 23.546178 bpm — U-shaped, Spearman
-  ρ = −0.062140. High band share mostly means *cycling*, where the PPG peak is strong. The protocol's `run`
-  label is the sharper failure axis: 34.58 % of all absolute error from 22.0 % of the windows.
-* A0's error is a per-record level offset (21.387004 → 10.561094 once removed); A1's is not
-  (19.992496 → 14.598909). Excluding the single condition `s4_run` flips the sign of the original
-  comparison (A0 16.687275 < A1 17.459504), which is why no win is claimed at n = 8.
-
-### What the gate does inside each regime (R4, straddle rule)
-
-<!-- BEGIN regime-r4 (generated by experiments/conformal/make_tables.py; do not edit) -->
-| Regime | n | Coverage | Accepted MAE | Mean interval width | Empirical coverage | Decision flip | True alarms held |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Low Motion | 435 | 0.029885 | 19.846665 | 104.857781 | 0.963218 | 0.384615 | 167 |
-| Moderate Motion | 222 | 0.121622 | 31.802821 | 76.204006 | 0.819820 | 0.407407 | 111 |
-| High Exertion / Motion-Cadence Overlap | 526 | 0.163498 | 40.548938 | 50.823713 | 0.678707 | 0.651163 | 53 |
-<!-- END regime-r4 -->
-
-The accepted set is *least* selective exactly where the gate was supposed to help. `D_test` holds 367
-windows whose reference HR is at or above the 115 bpm demo alert line; the straddle rule holds the alarm on
-331 of them, which is a disabled alarm, not a safer one. The α sweep in `results/hyperion_alpha_sweep.csv`
-quantifies where the trade-off closes: the adaptive scale only becomes decision-relevant once the interval
-is allowed to be wrong more than ~30 % of the time.
-
-### The demo, drawn from a real recording
+## The demo, on one real recording
 
 ![Six-second conformal trace over a real high-motion recording](docs/assets/conformal_trace_demo.gif)
 
-Record `s8_run`, 48 real 8 s windows at a 2 s stride (start samples 24576–48640), selected by a stated rule
-— the contiguous same-record held-out span with the largest mean |error|, 42.241112 bpm — showing the alarm
-moving from `ACTIVE` to `ABSTAIN (HOLD)` as the interval swallows the 115 bpm line. 75 frames at 80 ms =
-6.000 s. The raw PPG waveform is **not** drawn: the recordings are not in this repository and inventing
-samples would be fabrication, so the ribbon shows measured band-power profiles instead. Provenance:
-[`docs/assets/conformal_figures_manifest.json`](docs/assets/conformal_figures_manifest.json).
+48 consecutive measurement windows from one real run (participant s8, 102 s of exercise). The band around the
+estimate is the calibrated interval; when it swallows the 115 bpm alarm line, the gate changes from `ACTIVE` to
+`ABSTAIN (HOLD)`. In this span the mean error is **42.2 bpm** and the gate holds **28 of 48** windows. The raw
+pulse waveform is not drawn — those recordings are not in this repository, and inventing them would be
+fabrication; the ribbon shows measured motion intensity instead.
 
 ---
 
-## <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B3D91" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3 3 7.5v9L12 21l9-4.5v-9L12 3Zm0 0v18M3 7.5 12 12l9-4.5"/></svg> Architecture
+## Architecture
 
 ```mermaid
 flowchart LR
-  W["1 Hz wearable: HR, HRV, SpO2, temperature, accel, ECG quality"] --> G1
-  E["Cabin ppCO2 and GOES proton flux"] --> G2
-  L["NASA OSD-575 lab panels"] --> ORG
-  C["Crew tools: PVT, ONSD, vitals logger"] --> ORG
-  G1{"Gate 1 - signal quality"} -->|"noisy or uncalibrated"| S2
-  G1 -->|"clean"| G2{"Gate 2 - exertion filter"}
-  G2 -->|"effort explains the rate"| S1["S1 Exertion: false alarm blocked"]
-  G2 -->|"not explained"| CF{"Conformal stage: interval C(x)"}
-  CF -->|"straddles a decision line"| S2["S2 Hold: request crew exam"]
-  CF -->|"interval clear of the line"| G3{"Gate 3 - freshness"}
-  G3 -->|"stale evidence"| S2
-  G3 -->|"fresh evidence"| ORG["6-organ demo rules, 4 habitats"]
-  S2 -->|"new exam"| ORG
-  ORG -->|"crew-routed"| S3["S3 Crew action"]
-  ORG -->|"surgeon-routed"| S4["S4 Escalation"]
-  S4 --> OUT["Outbox: queue, delay or blackout, delivered, ack"]
-  OUT --> AUD["SHA-256 audit chain"]
+  A[Signal sources<br/>simulated · injected · recorded] --> B[Lanes<br/>never merged]
+  B --> C[DSP heart rate<br/>frozen, no fitted parameters]
+  C --> D{Alarm gate<br/>115 / 180 bpm}
+  D --> E[State + alert]
+  E --> F[Audit trail]
+  C --> G[Calibrated interval<br/>split conformal]
+  G --> H{Abstain?<br/>interval crosses the line}
+  H -->|hold| I[HOLD, badge shown]
+  H -->|assert| D
 ```
 
-Three deterministic gates and one conformal stage, no LLM and no neural network in the decision path; every
-verdict is a pure, testable function.
-
-| Component | What is actually built | Engineering trade-off |
-| :--- | :--- | :--- |
-| Baselines and core ML | NumPy and SciPy: ridge regression and multinomial logistic regression, Leave-One-Participant-Out | Spaceflight cohorts are tiny. The protocol is frozen before the run and negative results are reported, instead of shipping an over-fitted network. |
-| Uncertainty | Split conformal in `api/conformal.py`, shared by the product and the study; homoscedastic and adaptive σ̂ measured side by side | One definition, so the paper cannot measure a gate the product does not run. Coverage on held-out subjects is reported (0.809806 against a nominal 0.90) rather than promised. |
-| Federated learning and privacy | NumPy FedAvg and DP-SGD with exact RDP accounting plus a cosine-median filter, 4 participant silos | Raw biosignals never cross the link. Privacy is window-level in one process, not a deployed multi-habitat system. |
-| Tamper-evident audit | Python `hashlib` SHA-256 chain in SQLite; `HealthAudit.sol` kept as a reference contract | Local chain, not a blockchain; the contract is not deployed. Only 32-byte digests are stored, never medical values. |
-| Workstation and API | FastAPI, SQLite, React, TypeScript, Tailwind, one port, server-sent events | Runs offline in one container with no cloud dependency; fonts bundled, no CDN. |
-
-Specified but **not** implemented: PyTorch MLP, MC-Dropout epistemic uncertainty, Flower, Opacus, live
-habitat clients. `Calibration.sigma_epistemic` is `None` in the model layer and a test pins that, so no code
-path can imply an epistemic estimate that does not exist.
+Two gates, deliberately separate: the shipped product gate (`api/gates.py`) keeps its thresholds untouched;
+the conformal gate is an additive stage (`api/conformal.py`) that decides only whether an assertion may be
+made. **The study evaluates the product gate; it does not change it.**
 
 ---
 
-## <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B3D91" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg> Data sources and honest provenance
+## Where the data comes from
 
-| Lane | Source | Role in the repository |
+| Lane | Source | What it means |
 | :--- | :--- | :--- |
-| RECORDED — human wearables | PhysioNet Wrist PPG During Exercise v1.0.0, n = 8, 19 records (ODC-By 1.0, Jarchi and Casson 2017) | Real terrestrial exercise waveforms, committed as derived per-window CSVs. Everything in `results/` and every figure here is measured on these windows. **Not astronaut data.** |
-| RECORDED — astronaut labs | NASA OSDR OSD-575, Inspiration4 serum metabolic panel | SHA-256-verified CSV, 531 rows, 22 missing values kept visible, 4 crew, sparse pre/post-flight. Descriptive z-scores only; never used to train a model. |
-| RECORDED — space weather | NOAA/NASA GOES integral proton flux (pfu) | Satellite environment data with availability and cache age shown. Not cabin dose. |
-| SIMULATED — mission scenarios | Scenario engine, 5 badged cases | Nominal 0g, exercise false-alarm, SANS with stale eye scan, solar radiation spike, glycemic and sleep drift. Never merged into a recorded lane. |
+| **SIMULATED** | Synthetic generator | Badged everywhere. No measurement claim. |
+| **INJECTED** | Scripted scenarios for demonstration | Badged. Used to exercise alarm logic. |
+| **RECORDED** | PhysioNet Wrist PPG During Exercise v1.0.0 (ODC-By 1.0), 8 participants, 19 records | Real terrestrial exercise recordings. **Everything in the study is measured on these.** Not astronaut data. |
 
-The raw PhysioNet `.hea`/`.dat` files are not bundled (see the upstream manifest key
-`redistribution_policy_of_this_project`) and are not reachable in the verification environment, so the DSP
-stage cannot be re-run here. Everything measurable from the committed artifacts is re-run and re-checked; the
-distinction between "reproduced" and "re-run end to end" is stated rather than blurred.
-
-Other measured findings, from the frozen M6 analysis:
-
-| Check | Result | Honest reading |
-| :--- | :--- | :--- |
-| LOPO heart rate | A1 frozen DSP **23.671031** vs constant-rate baseline A0 **24.177234** bpm, difference −0.506 [−4.850, +3.503] | CI includes 0: no demonstrated win at n = 8, and the pooled number hides a sign flip by regime. |
-| LOPO activity | **0.733** accuracy, **0.731** macro-F1 (walk / run / cycle) | Beats majority class; adding PPG gave no measurable gain. |
-| DP sweep | ε **30.36 → 0.51** (δ = 1e-5), MAE **25.45 → 28.10** | Real privacy/utility cost, window-level only. |
-| Scale-attack aggregation | FedAvg diverged 5/5; cosine-median held at **28.92** | Robust aggregation matters more than the average case. |
+No astronaut data exists in this repository and none is implied. Raw recordings are not bundled; every
+derived artifact in git is a deterministic function of committed bytes.
 
 ---
 
-## <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B3D91" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg> Reproduce everything with one command
+## Reproduce it
 
 ```bash
-git clone https://github.com/Devarajan-Maheshwaran/HYPERION-MDA-NASA-SPACE-APPS.git && cd HYPERION-MDA-NASA-SPACE-APPS && \
-python3 -m venv .venv && .venv/bin/pip install -r requirements-api.txt -r requirements-analysis.txt && \
-PYTHONPATH=src .venv/bin/python -m pytest tests tests_api experiments/m6/tests experiments/conformal/tests -q && \
-.venv/bin/python experiments/m6/verify_m6.py && \
-.venv/bin/python experiments/conformal/run_ablation.py --check && \
-.venv/bin/python experiments/conformal/verify_ablation.py && \
-.venv/bin/python experiments/conformal/make_tables.py --check
+python3 -m venv .venv && .venv/bin/pip install -r requirements-api.txt   # workstation
+.venv/bin/python -m pytest -q                     # 356 tests, 49 skipped
+python experiments/m6/verify_m6.py                # 1187 checks, no dependencies
+python experiments/conformal/verify_ablation.py   # 565 checks, standard library only
+python experiments/conformal/run_ablation.py --check   # results/ matches a fresh run
+python experiments/conformal/make_tables.py --check    # documents match the CSVs
 ```
 
-Measured on Linux, Python 3.11: **353 passed, 49 skipped, 207 subtests passed**; 1187 M6 checks and 565
-conformal checks, 0 failed. Skips are explicit — no Tkinter and no optional raw dataset caches in this
-environment. Suite sizes are computed, not remembered: `python scripts/report_counts.py` reports 185
-collected in `tests/`, 28 in `experiments/m6/tests/`, 152 pytest functions in `tests_api/` and 27 in
-`experiments/conformal/tests/` (parametrisation raises the conformal run to 37 cases).
-
-```bash
-# workstation: API and built UI on one port (backend_api.py runs npm ci + build if web/dist is absent)
-cd web && npm ci && npm run build && cd ..
-HOST=127.0.0.1 .venv/bin/python backend_api.py      # http://127.0.0.1:8000
-.venv/bin/python experiments/conformal/make_figures.py   # redraw docs/assets figures from results/
-```
-
-With the server up, the end-to-end HTTP checks and the SPA suite were re-run here as well, not just
-recorded: `python scripts/smoke_workstation.py --base http://127.0.0.1:8000` → **58 passed, 0 failed**;
-`(cd web && npm run test)` → **48 passed in 10 files** (jsdom; `tsc --noEmit` clean as part of the build).
-
-`run_ablation.py --check` recomputes every cell of `results/hyperion_ablation_metrics.csv` and
-`results/hyperion_strata_metrics.csv` and fails unless the committed file is reproduced; `verify_ablation.py`
-re-derives the same cells from the per-window audit trail with the standard library only (no NumPy),
-re-computes q̂ from the calibration rows alone, and cross-checks two aggregates against the independently
-verified `experiments/m6/outputs/`. A CSV copied out of the paper is therefore not trusted — it is recomputed
-twice, by two different code paths. The frontend suite was re-run here as well (48 passed in 10 files under
-jsdom); there is still no real-browser E2E coverage, which is a stated gap rather than a verified claim.
+The workstation itself: `HOST=127.0.0.1 .venv/bin/python backend_api.py` → http://127.0.0.1:8000. It builds the
+SPA on first run if `web/dist` is absent.
 
 ---
 
-## <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3Zm0 6v6m0 3v.5"/></svg> Limitations and threats to validity
+## Honest limitations
 
-* **One fixed split, 4 versus 4 subjects.** No cross-fitting and no variance across which subjects are held
-  out. The reported differences are not robust to re-drawing the split, and nothing here claims otherwise.
-  This is not hypothetical: A1's advantage over A0 exists only while `s4_run` is pooled in. Participant-macro
-  MAE over all eight participants is A1 23.671031 against A0 24.177234; excluding that one condition it is
-  A0 16.687275 against A1 17.459504. With n = 8, a single record decides the sign of the comparison, which
-  is why the repository reports the number and its sensitivity side by side
-  (`results/hyperion_run_manifest.json:gate_diagnostics.headline_sign_flip`) instead of the number alone.
-* **n = 8 terrestrial adults**, chest-ECG-derived reference HR, `RECORDED` lanes only. No astronaut data
-  exists in this repository; no microgravity effect is measured or modelled.
-* **Marginal coverage on new subjects is not claimed.** Empirical coverage of the nominal 90 % interval on
-  `D_test` is 0.809806 (adaptive) and 0.951817 (homoscedastic): exchangeability across held-out subjects
-  fails at this sample size, which is the whole reason the gate is unreliable here.
-* **No clinical or device claim.** 115 bpm and 180 bpm are demo thresholds from `api/gates.py`, used because a
-  gate must be judged against the decision it guards. No sensitivity/specificity, no ROC, no regulatory
-  pathway. Holding an alarm is not equivalent to a safe alarm.
-* **Regime labels are unavailable to a live gate.** `run` is a protocol condition, not a measured quantity.
-  The frozen B1 activity head was rejected as a σ̂ input for exactly this reason and because it is
-  anti-informative on held-out subjects (median |error| 7.88 bpm on `D_cal` runs versus 27.28 bpm on `D_test`
-  runs) — recorded in `conformal-protocol.json:sigma_model.rejected_candidates_recorded_before_running`.
-  Ungateable in the same direction: the shipped training-free gate gates what it has. Its σ̂ is a
-  per-subject offset detector, not a per-window error detector —
-  `results/hyperion_run_manifest.json:gate_diagnostics` records corr(σ̂, |error|) = **0.589883 on `D_cal` but
-  0.034298 on `D_test`** (corr(σ̂, motion share) = −0.669751), and σ̂ falls below 10 bpm on 776 of the 1183
-  evaluation windows. The amplitude-free frozen feature set (protocol key `no_raw_amplitude_features: true`)
-  is the guard rail this σ̂ model cannot escape: scoring with the oracle scale σ̂ = |error| would give
-  2.45 bpm at 13.8 % coverage, so the headroom exists and the information does not. **Presented as a finding,
-  not as a defect to be patched in the conclusion:** the honest reading is that n = 8 subjects do not carry
-  enough subject-diverse error structure to learn a generalising per-window scale, and no amount of
-  re-weighting on this data changes that.
-* **Disclosed selection, mitigated rather than hidden.** τ_operating = 110 bpm was chosen after looking at
-  `D_test` curves, and the 0.4 / 0.6 regime cuts were set the same way. No point estimate carries the
-  conclusion: the full τ sweep (40–200 bpm in 10 bpm steps, `results/hyperion_risk_coverage.csv`), the α sweep
-  (0.05–0.70, `results/hyperion_alpha_sweep.csv`) and the equal-tertile sensitivity slices are published so a
-  reader can see whether the conclusion survives the choice of operating point — and the sweep says two
-  things at once. **The ranking is not α-invariant.** At the pre-declared α = 0.10 the straddle rule is the
-  worse rule: accepted MAE 36.538821 on 10.7 % of windows, against 20.447685 for accepting everything. At
-  α = 0.50 it is still worse than ungated (22.298299) and only looks competitive against R3's straddle rule
-  (22.518002) because both are now abstaining rarely — 197 and 152 of 367 true alarms held. The *width* rule
-  is the one that degenerates as α rises: from α = 0.30 its interval is too narrow to reach τ = 110, so it
-  abstains on 7 of the 1183 windows for R4 and on none at all for R3 — coverage 1.000000 because nothing is
-  held, not because nothing is wrong. What is stable across α is the price. The straddle rule stays worse
-  than ungated while it still abstains at all, and holds 367, 350, 331 and 297 true alarms at α = 0.05, 0.10,
-  0.20 and 0.30. The width rule does clear the ungated baseline, but only by margins under 1 bpm — 19.746644,
-  19.948234 and 20.237215 at α = 0.05, 0.10 and 0.20 — bought by holding 196, 110 and 41 true alarms
-  respectively. The
-  mitigation bounds the risk from the selection; it does not make the choice pre-registered, and the
-  protocol records it under `disclosure`. The predictions are rounded to 6 decimals in the committed CSVs, so
-  MAE cannot be re-derived from signals here.
-* **The features track activity, not pulse.** Pooled MAE: A1 (frozen DSP) 19.992496, A3 (PPG plus
-  acceleration ridge) 28.588796, A5 (acceleration-only ridge) 29.036681. In the high-motion regime A5
-  (22.531508) is *better* than A3 (25.478283) and indistinguishable from A1 (22.951241): when motion dominates,
-  nothing in the PPG channel is buying accuracy, which is precisely why no σ̂ built from these features can
-  find the hard windows.
+- **n = 8, one fixed split.** The comparison's sign is decided by a single record: pooled over all eight
+  participants the estimator is 23.7 vs the baseline's 24.2; drop `s4_run` and it reverses to 16.7 vs 17.5.
+- **The scale model does not transfer across people.** Correlation with error is 0.59 on calibration subjects
+  and 0.03 on held-out ones. This is the mechanism of the negative result, not a bug to patch: the features
+  describe the motion, the error is dominated by the person.
+- **Two thresholds were chosen after seeing test curves** (τ = 110 bpm and the 0.4 / 0.6 regime cuts). The full
+  sweeps are published so no conclusion rests on those points, and the choice is disclosed in the protocol.
+- **No clinical or device claim.** 115 and 180 bpm are demo thresholds. Holding an alarm is not the same as a
+  safe alarm.
+
+Full method, per-slice audit and the alpha sweep: [`docs/CONFORMAL-ABSTENTION.md`](docs/CONFORMAL-ABSTENTION.md).
+Design decisions, rejected alternatives and reproduction commands for each stage:
+[`docs/EXPERIMENT-DESIGN.md`](docs/EXPERIMENT-DESIGN.md).
 
 ---
 
-## <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B3D91" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M9 10v9"/></svg> Repository map and further reading
+## Repository map
 
 | Path | What lives there |
 | :--- | :--- |
-| `src/hyperion_mda/` | DSP and data adapters: filtering, HR estimation, provenance. Imported by everything below; nothing imports `api/`. |
-| `api/` | Workstation runtime: `gates.py` (shipped thresholds and the three gates), `conformal.py` (the single definition of the interval and the abstention rules), `lanes.py`, `workstation.py`, `replay.py`, `main.py`. |
-| `web/` | React and TypeScript workstation UI, bundled by the same port. |
-| `experiments/m6/` | Frozen LOPO protocol, features, models, metrics, `verify_m6.py`, and the byte-pinned `outputs/` the runtime replays. |
-| `experiments/conformal/` | This study: `conformal-protocol.json`, `study_*.py`, `run_ablation.py`, `verify_ablation.py`, `make_figures.py`, `tests/`. |
-| `results/` | `hyperion_ablation_metrics.csv`, `hyperion_strata_metrics.csv`, `hyperion_alpha_sweep.csv`, `hyperion_risk_coverage.csv`, `hyperion_window_scores.csv`, `hyperion_run_manifest.json`. Committed, hashed in the manifest, and reproducible by one command. |
-| `experiments/conformal/make_tables.py` | Renders every numeric table in this README and in the study doc by copying the CSV cell text verbatim; `--check` fails if a document has drifted from the artifact, and a test enforces it. No number in these documents is hand-typed. |
-| `docs/assets/` | Generated figures plus their provenance manifest. `backend_api.py`, `run.py`, `Dockerfile`, `docker-compose.yml`, `run_workstation.sh` stay at the root because the container build, the mentor guide and the traceability matrix address them by that path. |
+| `src/hyperion_mda/` | DSP, adapters, provenance. Imported by everything; imports nothing from `api/`. |
+| `api/` | Workstation runtime: gates, conformal maths, lanes, replay, audit, persistence. |
+| `web/` | React + TypeScript UI, served by the same process. |
+| `experiments/m6/` | Frozen leave-one-participant-out study and its byte-pinned outputs. |
+| `experiments/conformal/` | The abstention study: protocol, five modules, three runners, 38 tests. |
+| `results/` | Committed artifacts: ablation, strata, alpha sweep, risk–coverage, per-window audit trail. |
+| `docs/` | [Design record](docs/EXPERIMENT-DESIGN.md) · [study](docs/CONFORMAL-ABSTENTION.md) · [protocol](docs/M6-LOPO-PROTOCOL.md) · [safety issues](docs/SAFETY_ISSUES.md) · [architecture](docs/ARCHITECTURE.md) |
 
-[docs/CONFORMAL-ABSTENTION.md](docs/CONFORMAL-ABSTENTION.md) — full method, audit, α sweep, threats ·
-[docs/M6-LOPO-PROTOCOL.md](docs/M6-LOPO-PROTOCOL.md) and
-[docs/M6-RESULTS-SUMMARY.md](docs/M6-RESULTS-SUMMARY.md) — the frozen study ·
-[docs/M6-TECHNICAL-REVIEW.md](docs/M6-TECHNICAL-REVIEW.md) ·
-[docs/SAFETY_ISSUES.md](docs/SAFETY_ISSUES.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
-[docs/API-CONTRACT.md](docs/API-CONTRACT.md) · [docs/CSV-SCHEMA.md](docs/CSV-SCHEMA.md) ·
-[docs/DATA-SOURCE-INVENTORY.md](docs/DATA-SOURCE-INVENTORY.md) ·
-[docs/RESEARCH-BIBLIOGRAPHY.md](docs/RESEARCH-BIBLIOGRAPHY.md) ·
-[docs/MENTOR-DEMO-GUIDE.md](docs/MENTOR-DEMO-GUIDE.md) · [docs/WORKSTATION-RUNBOOK.md](docs/WORKSTATION-RUNBOOK.md) ·
-[docs/REQUIREMENTS-TRACEABILITY.md](docs/REQUIREMENTS-TRACEABILITY.md)
-
-Research context, references only and no endorsement implied:
-[NASA HRP hazards](https://www.nasa.gov/hrp/hazards/) ·
-[OSD-575 study](https://osdr.nasa.gov/osdr/data/osd/meta/575) ·
+Reference context, no endorsement implied: [NASA HRP hazards](https://www.nasa.gov/hrp/hazards/) ·
 [PhysioNet wrist dataset](https://physionet.org/content/wrist/1.0.0/) ·
-[NOAA SWPC proton flux](https://www.swpc.noaa.gov/) ·
 [Conformal prediction, Vovk et al.](https://www.sciencedirect.com/science/article/pii/S0888613X02000964) ·
-[Angular-UD risk-coverage](https://proceedings.mlr.press/v202/fisch23a.html)
+[Angular-UD risk–coverage](https://proceedings.mlr.press/v202/fisch23a.html)

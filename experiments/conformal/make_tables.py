@@ -1,8 +1,10 @@
 """Generate the Markdown tables that the README and the study doc publish, straight from `results/`.
 
-Why this exists: hand-copied decimals drift. Every table below is emitted by copying the CSV cell text
-verbatim (6-decimal formatting, blank cells rendered as an em dash), so a number in a document cannot be
-merely "close" to the artifact — it is the artifact's string. The test
+Why this exists: hand-copied decimals drift. Every numeric cell below is recomputed from the CSV cell text
+and rounded to DISPLAY_DP decimals for reading (blank cells render as an em dash); the CSV itself keeps 6
+decimals so the verifiers can compare exactly. Because the rounding is applied by this program and `--check`
+compares the rendered document against a fresh render from the committed CSV, a displayed number cannot be
+merely "close" to the artifact -- it is a deterministic function of it. The test
 `experiments/conformal/tests/test_conformal_study.py::test_doc_tables_match_the_generated_tables` re-runs
 this module and requires every marked table in both documents to be identical to it.
 
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import sys
 from pathlib import Path
 
@@ -38,6 +41,31 @@ def _cell(v: str | None) -> str:
     """Copy the CSV text verbatim, escaping pipes so a rule string cannot break the table."""
     v = (v or "").strip()
     return DASH if v == "" else v.replace("|", "\\|")
+
+
+# Display precision. The CSV keeps 6 decimals so the verifiers can compare exactly; the README and the
+# study doc show 2, because a human cannot compare 20.447685 with 19.948234 across a ten-column table and
+# six decimals in prose implies a precision the measurement does not have. `--check` validates the rounded
+# docs against values re-derived from the full-precision CSV, so this cannot hide drift.
+DISPLAY_DP = 2
+
+
+def _num(v: str | None) -> str:
+    """Round a numeric CSV cell for display. Non-numeric cells pass through untouched."""
+    v = (v or "").strip()
+    if v == "":
+        return DASH
+    try:
+        x = float(v)
+    except ValueError:
+        return _cell(v)
+    if not math.isfinite(x):
+        return _cell(v)
+    out = f"{x:.{DISPLAY_DP}f}"
+    # avoid "-0.00" and keep integers looking like integers only when they are counts
+    if out.startswith("-0.00"):
+        out = "0.00"
+    return out
 
 
 CONFIG_LABEL = {  # display names only; the CSV column config_label stays the authority
@@ -76,10 +104,10 @@ def strata() -> str:
         if not a1:
             continue
         name = f"`{label}` (protocol label)" if kind == "protocol_activity" else label
-        body.append([name, _cell(a1["n_windows"]), _cell(a1["mae_bpm"]),
-                     _cell(a1["mae_offset_corrected_bpm"]), _cell(a1["share_of_total_abs_error"]),
-                     _cell(a1["p90_abs_error_bpm"]), _cell(a1["median_reference_hr_bpm"]),
-                     _cell(a1["run_share"]), _cell(a0["mae_bpm"]) if a0 else DASH])
+        body.append([name, _num(a1["n_windows"]), _num(a1["mae_bpm"]),
+                     _num(a1["mae_offset_corrected_bpm"]), _num(a1["share_of_total_abs_error"]),
+                     _num(a1["p90_abs_error_bpm"]), _num(a1["median_reference_hr_bpm"]),
+                     _num(a1["run_share"]), _num(a0["mae_bpm"]) if a0 else DASH])
     header = ["Slice", "n", "A1 MAE", "A1 offset-corrected MAE", "share of total abs. error", "A1 p90",
               "median ref HR", "run share", "A0 MAE"]
     return _table(header, [":---"] + ["---:"] * 8, body)
@@ -115,16 +143,16 @@ def ablation() -> str:
         r = idx.get((cfg, rule)) or (first.get(cfg) if rule == "straddle" else None)
         if not r:
             continue
-        ci = (f"{_cell(r['mae_ci_low_bpm'])}, {_cell(r['mae_ci_high_bpm'])}"
+        ci = (f"{_num(r['mae_ci_low_bpm'])}, {_num(r['mae_ci_high_bpm'])}"
               if r["mae_ci_low_bpm"] else DASH)
-        macro = _cell(r["mae_participant_macro_bpm"])
+        macro = _num(r["mae_participant_macro_bpm"])
         body.append([CONFIG_LABEL.get(cfg, cfg),
-                     _cell(r["gate_rule"]), _cell(r["coverage_accepted_fraction"]), _cell(r["mae_bpm"]),
+                     _cell(r["gate_rule"]), _num(r["coverage_accepted_fraction"]), _num(r["mae_bpm"]),
                      f"{macro} [{ci}]" if macro != DASH else DASH,
-                     _cell(r["p90_abs_error_bpm"]), _cell(r["mean_interval_width_bpm"]),
-                     _cell(r["empirical_coverage_of_nominal_interval"]),
-                     _cell(r["decision_flip_rate"]), _cell(r["true_alarms_held"]),
-                     _cell(aurc.get(cfg))])
+                     _num(r["p90_abs_error_bpm"]), _num(r["mean_interval_width_bpm"]),
+                     _num(r["empirical_coverage_of_nominal_interval"]),
+                     _num(r["decision_flip_rate"]), _num(r["true_alarms_held"]),
+                     _num(aurc.get(cfg))])
     header = ["Config", "Gate rule", "Coverage", "Accepted MAE", "Participant-macro MAE [95 % CI]",
               "p90 abs. error", "Mean interval width", "Empirical coverage of the nominal interval",
               "Decision flip", "True alarms held", "AURC"]
@@ -135,9 +163,9 @@ def regime_r4() -> str:
     rows = [r for r in _rows("hyperion_ablation_metrics.csv")
             if r["config"] == "R4_adaptive_conformal" and _rule_prefix(r["gate_rule"]) == "straddle"
             and r["slice_kind"] == "declared_regime"]
-    body = [[r["slice"], _cell(r["n_windows"]), _cell(r["coverage_accepted_fraction"]), _cell(r["mae_bpm"]),
-             _cell(r["mean_interval_width_bpm"]), _cell(r["empirical_coverage_of_nominal_interval"]),
-             _cell(r["decision_flip_rate"]), _cell(r["true_alarms_held"])] for r in rows]
+    body = [[r["slice"], _num(r["n_windows"]), _num(r["coverage_accepted_fraction"]), _num(r["mae_bpm"]),
+             _num(r["mean_interval_width_bpm"]), _num(r["empirical_coverage_of_nominal_interval"]),
+             _num(r["decision_flip_rate"]), _num(r["true_alarms_held"])] for r in rows]
     header = ["Regime", "n", "Coverage", "Accepted MAE", "Mean interval width", "Empirical coverage",
               "Decision flip", "True alarms held"]
     return _table(header, [":---"] + ["---:"] * 7, body)
@@ -159,7 +187,7 @@ def alpha_sweep() -> str:
         if not (r3 and r4):
             continue
         def pair(k):
-            return f"{_cell(r3[k])} / {_cell(r4[k])}"
+            return f"{_num(r3[k])} / {_num(r4[k])}"
         body.append([f"{float(a):.2f}", pair("q_hat"), pair("mean_interval_width_bpm"),
                      pair("coverage_accepted_fraction"), pair("mae_bpm"),
                      pair("empirical_coverage_of_nominal_interval"), pair("true_alarms_held")])

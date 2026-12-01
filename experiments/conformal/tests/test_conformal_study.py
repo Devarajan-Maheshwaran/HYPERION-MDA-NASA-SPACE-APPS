@@ -529,8 +529,14 @@ def test_doc_tables_match_the_generated_tables():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     doc = (ROOT / "docs" / "CONFORMAL-ABSTENTION.md").read_text(encoding="utf-8")
     assert mod.extract(readme, "ablation") == generated["ablation"].strip()
-    assert mod.extract(readme, "strata") == generated["strata"].strip()
     assert mod.extract(doc, "alpha-sweep") == generated["alpha-sweep"].strip()
+    # The README is an executive summary and deliberately carries only the ablation table; the strata
+    # and alpha-sweep tables live in the study doc. check() above already guarantees that every block
+    # WHICH IS PRESENT matches its artifact, so what this test adds is that the two documents together
+    # still expose every table somewhere -- nothing is dropped from the repository, only moved.
+    for name in ("strata", "regime-r4"):
+        assert mod.extract(doc, name) == generated[name].strip(), name
+    assert mod.extract(readme, "regime-r4") is None, "README should not carry the per-regime table"
     # every figure quoted in the ablation table must appear in the README too, or the prose and the
     # table are describing different runs
     for cell in generated["ablation"].split("\n"):
