@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/FastAPI-0.163.1-009688?logo=fastapi&amp;logoColor=white" alt="FastAPI 0.163.1">
   <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&amp;logoColor=black" alt="React 18">
-  <img src="https://img.shields.io/badge/tests-353%20passed%20%C2%B7%2049%20skipped-2ea44f" alt="353 Python tests pass, 49 skip">
+  <img src="https://img.shields.io/badge/tests-355%20passed%20%C2%B7%2049%20skipped-2ea44f" alt="355 Python tests pass, 49 skip">
   <img src="https://img.shields.io/badge/verification-1187%20%2B%20565%20checks-2ea44f" alt="1187 M6 checks and 565 conformal checks pass">
   <img src="https://img.shields.io/badge/results-SHA%20256%20pinned%2C%20reproducible-blueviolet" alt="Committed results are pinned and re-derived by a stdlib verifier">
   <img src="https://img.shields.io/badge/runs-100%25%20offline-2ea44f" alt="Runs fully offline">
