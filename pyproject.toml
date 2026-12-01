@@ -31,3 +31,15 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 hyperion_mda = ["data/osdr/*.json", "data/physionet/*.json"]
+
+[tool.pytest.ini_options]
+# Collected test locations are listed explicitly so that a bare `pytest` can never pick up
+# scratch/ (see AGENTS.md), a throw-away probe, or a vendored copy under .venv/. A stray module
+# on sys.path has already shadowed a real one in this project's history, which is why this is
+# configured rather than left to discovery.
+testpaths = [
+    "tests",
+    "tests_api",
+    "experiments/m6/tests",
+    "experiments/conformal/tests",
+]

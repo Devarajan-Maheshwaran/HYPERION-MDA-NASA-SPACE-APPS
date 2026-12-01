@@ -46,15 +46,26 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def git_head() -> tuple[str, bool]:
+# Paths a run legitimately rewrites. A regenerating run always leaves `results/` modified, so
+# counting those as dirt made every run look dirty and made the flag meaningless. The question the
+# flag must answer is "was the CODE that produced these numbers exactly what HEAD says it was", and
+# that is what `source_sha256` pins; `git_dirty_paths` names anything else that differs, so a
+# genuinely surprising dirt state can be seen rather than assumed.
+RUN_OUTPUT_PREFIXES = ("results/",)
+
+
+def git_state() -> tuple[str, bool, list[str]]:
     try:
         h = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
                            text=True, check=True).stdout.strip()
-        dirty = bool(subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True,
-                                     text=True, check=True).stdout.strip())
-        return h, dirty
+        out = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True,
+                             text=True, check=True).stdout
+        changed = [line[3:].strip() for line in out.splitlines() if line.strip()]
+        dirty_paths = [c for c in changed
+                       if not any(c.startswith(pref) for pref in RUN_OUTPUT_PREFIXES)]
+        return h, bool(dirty_paths), dirty_paths
     except (OSError, subprocess.CalledProcessError):
-        return "unavailable", False
+        return "unavailable", False, []
 
 
 def source_hashes() -> dict:
@@ -84,7 +95,14 @@ def manifest(built: dict, hashes: dict, command: str) -> dict:
         "command": command,
         "protocol": {"path": "experiments/conformal/conformal-protocol.json",
                      "version": proto["protocol_version"], "sha256": sha256_file(STUDY_DIR / "conformal-protocol.json")},
-        "git": {"head": git_head()[0], "worktree_dirty_at_run": git_head()[1]},
+        "git": {"head": git_state()[0], "worktree_dirty_at_run": git_state()[1],
+                "worktree_dirty_paths": git_state()[2],
+                "note": "dirt is judged on source, not on results/ which a run always rewrites; "
+                        "source_sha256 pins the code these numbers came from"},
+        # Hash of the code that produced these numbers, not just the commit it was built from:
+        # `worktree_dirty_at_run` says the tree differed from HEAD, `source_sha256` says exactly
+        # which code ran. Without it a dirty-tree run cannot be tied to the analysis that made it.
+        "source_sha256": source_hashes(),
         "seed": proto["bootstrap"]["seed"], "bootstrap": proto["bootstrap"],
         "runtime_ms": built["runtime_ms"],
         "runtime_note": "wall-clock only; excluded from every test and from --check comparison",

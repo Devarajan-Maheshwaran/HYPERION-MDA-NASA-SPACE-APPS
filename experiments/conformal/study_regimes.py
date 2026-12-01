@@ -59,32 +59,3 @@ def monotonicity_report(values: np.ndarray, err_abs: np.ndarray, k: int = 5) -> 
             "ties": "ties broken by index order; ties are 0.06 % of windows"}
 
 
-def index_summary(interference: np.ndarray, labels: np.ndarray, ref: np.ndarray,
-                  err_abs: np.ndarray) -> list[dict]:
-    """Per-regime counts and the physiology that confounds them, for the stratified table."""
-    rows = []
-    for name in REGIME_ORDER:
-        m = labels == name
-        rows.append({"regime": name, "n_windows": int(m.sum()),
-                     "share_of_windows": float(m.mean()),
-                     "interference_band_share_min": float(interference[m].min()) if m.any() else None,
-                     "interference_band_share_median": float(np.median(interference[m])) if m.any() else None,
-                     "interference_band_share_max": float(interference[m].max()) if m.any() else None,
-                     "median_reference_hr_bpm": float(np.median(ref[m])) if m.any() else None,
-                     "median_abs_error_bpm": float(np.median(err_abs[m])) if m.any() else None,
-                     "mean_abs_error_bpm": float(err_abs[m].mean()) if m.any() else None})
-    return rows
-
-
-def activity_composition(activity: np.ndarray, labels: np.ndarray) -> dict[str, dict[str, float]]:
-    """What protocol condition each regime is actually made of (run/walk/cycle).
-
-    Reported because regime and physiology are confounded in this dataset: the high-interference
-    regime is mostly running, and running also has the widest heart-rate range.
-    """
-    out = {}
-    for name in REGIME_ORDER:
-        m = labels == name
-        out[name] = {a: float((activity[m] == a).mean()) for a in sorted(set(activity.tolist()))}
-        out[name]["n"] = int(m.sum())
-    return out
