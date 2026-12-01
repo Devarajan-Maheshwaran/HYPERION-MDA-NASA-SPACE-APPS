@@ -57,7 +57,8 @@ Prior: OSD-575 candidate + M2 channel panel + demo lanes + M5 PhysioNet recorded
 | Wearable / continuous telemetry ingestion | **No live astronaut wearable ingestion.** The web workstation runs labelled simulated scenarios and committed PhysioNet recorded replay; no device adapter is connected. |
 | WESAD or other terrestrial datasets | WESAD: NO-GO, not downloaded or trained. PhysioNet Wrist PPG: implemented recorded lane and M6 outputs. |
 | OSD-570 / OSD-571 data | Not used. They are sequencing and proteomics/metabolomics data, not telemetry. |
-| Kalman baselines, exertion residualizer, conformal / MC-dropout uncertainty, neural models | Not implemented. |
+| Kalman baselines, exertion residualizer, MC-dropout uncertainty, neural models | Not implemented. |
+| Split-conformal interval and abstention gate | **Implemented and measured** (2026-12-01): `api/conformal.py` holds the single definition (`split_conformal_quantile`, `split_conformal_interval`, `normalised_scores`, `decision_state`, `width_state`); `experiments/conformal/` holds the frozen protocol, the stratified failure audit, the four-row ablation and a numpy-free verifier; `results/` holds the committed CSVs and run manifest. **Result: the adaptive gate does not improve accuracy at 1 − α = 0.90 and is reported as a negative result** (AURC 22.207932 vs 21.560414 ungated). `Calibration.sigma_epistemic` remains `None`: no MC-dropout or neural epistemic estimate exists, and a test pins that. |
 | Clinical state machine or protocols (NASA-STD-3001, CSA) | **Demo S0–S4 workflow implemented** in the web workstation; no clinical protocol or standards compliance. |
 | Ultrasound / ONSD, PVT, point-of-care instruments, digital twin | **Demo PVT timer, manual ONSD caliper and keyboard vitals implemented** in the web workstation; no automated diagnosis or validated instrument. The desktop channel panel is not a physiological digital twin. |
 | Federated learning / differential privacy | **Measured single-process NumPy FedAvg/DP-SGD benchmark implemented** (`artifacts/fl_dp_benchmark_results.json`), window-level threat model only. No Flower, Opacus, real habitat clients or participant-level DP. |
@@ -66,3 +67,40 @@ Prior: OSD-575 candidate + M2 channel panel + demo lanes + M5 PhysioNet recorded
 | Encryption, authentication, standards compliance, clinical validation, flight qualification | Not implemented or established. |
 
 Keep this file current. A design note or TODO is not evidence of implementation.
+
+---
+
+## 2026-12-01 — adaptive conformal abstention study (`experiments/conformal/`)
+
+Added during the codebase review, additive-only: no shipped gate constant, metric function, model or
+artifact was modified.
+
+- **Stratified failure audit.** 3332 committed evaluation windows sliced by an input-only motion index
+  (accelerometer relative band power, 1.50–3.00 Hz) at declared cuts 0.4 / 0.6, with equal-size tertiles as
+  a sensitivity analysis and the protocol activity labels for composition. Measured: A1 MAE 20.494440
+  (Low Motion, n=1694), 16.185546 (Moderate, n=842), 22.951241 (High Exertion / Motion-Cadence Overlap,
+  n=796); the `run` label alone reaches 31.470187 and carries 34.58 % of all absolute error on 22.0 % of
+  windows. The index is **not** monotone in error (quintile means 23.961602 → 14.113072 → 23.546178,
+  Spearman −0.062140), which is recorded rather than smoothed over.
+- **Split conformal abstention.** One fixed participant-disjoint split (D_cal = s1–s4, n=2149;
+  D_test = s5,s6,s8,s9, n=1183), score \|y − ŷ\| / σ̂(x), finite-sample q̂ at 1 − α = 0.90
+  (q̂ = 4.012197 adaptive, 4.964469 homoscedastic), abstain when C(x) straddles 115/180 bpm, with the
+  specified fixed-width rule reported alongside it (τ swept 20–200 bpm) and an α sweep 0.05–0.70.
+- **Ablation and the negative result.** Four configurations (unconstrained, legacy `if`/`else`,
+  homoscedastic conformal, adaptive signal-aware conformal) on both abstention rules, overall and per
+  regime. At the declared level the adaptive gate accepts 0.106509 of windows at accepted MAE 36.538821
+  (ungated 20.447685) and its AURC is the worst of the four. Cause, measured: σ̂ correlates 0.589883 with
+  \|error\| on the calibration subjects but 0.034298 on the held-out ones, and −0.669751 with the motion
+  index it was keyed to.
+- **Verification.** `run_ablation.py --check` recomputes both result tables cell by cell;
+  `verify_ablation.py` re-derives every cell from the per-window audit trail with the standard library only
+  and cross-checks two aggregates against `experiments/m6/outputs/` (565 checks). 353 Python tests pass,
+  49 skip, 207 subtests pass (`scripts/report_counts.py`: 27 new pytest functions in
+  `experiments/conformal/tests/`, 37 cases once parametrisation is expanded); `experiments/m6/verify_m6.py` still reports 1187 checks, 0 failed.
+- **Runtime re-verified after the change.** Because `api/conformal.py` is imported by the workstation, the
+  live path was exercised too, not only the unit suites: `backend_api.py` (which rebuilds the SPA with
+  `npm ci && npm run build`, `tsc --noEmit` clean), then `scripts/smoke_workstation.py --base
+  http://127.0.0.1:8000` → 58 passed, 0 failed, and `(cd web && npm run test)` → 48 passed in 10 files.
+  Additive-only scope held: no shipped gate constant, metric function, model or committed artifact changed.
+- **Documentation defect fixed.** The root README called the 23.67 bpm figure "ridge". It is A1, the frozen
+  M5 peak-interval DSP (`m6-lopo-config.json`, `type: m5_dsp_hr_frozen`); the ridge models are A3–A5.

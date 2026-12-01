@@ -1,3 +1,11 @@
 # M6 outputs are checked byte-for-byte against a fresh run (test_m6), which writes LF.
 # Keep them LF on every checkout, regardless of core.autocrlf.
 experiments/m6/outputs/** text eol=lf
+
+# The conformal study records SHA-256 of every file in results/ in its run manifest, and the figure
+# manifest does the same for docs/assets/. Both checks only hold if checkout rewrites nothing.
+results/**/*.csv text eol=lf
+results/**/*.json text eol=lf
+docs/assets/*.svg text eol=lf
+docs/assets/*.gif binary
+experiments/conformal/conformal-protocol.json text eol=lf

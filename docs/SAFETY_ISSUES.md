@@ -158,3 +158,28 @@ flux is pfu, not mGy/day; WESAD is gate NO-GO; PhysioNet is non-astronaut and un
 `telemetry_mode=NOT_AVAILABLE` when no live wearable exists — it does **not** display simulated frames.
 Selecting a scenario switches to `SIMULATED_FALLBACK` with the explicit non-flight banner. No
 flux→dose conversion is performed.
+
+
+## S14 — A held alarm is not a safe alarm (measured on recorded data)
+
+**Problem:** "abstain when uncertain" sounds strictly safer than "always decide". It is not: every
+held alarm is a window in which the system declines to act, so a gate that abstains often can suppress
+real events. The claim needs a count, not an adjective.
+
+**This build, measured** (`experiments/conformal/`, `results/hyperion_ablation_metrics.csv`): on the
+held-out subjects s5, s6, s8, s9 there are 367 windows whose reference heart rate is at or above the
+115 bpm demo alert line and none at or above 180 bpm. Under the adaptive split-conformal straddle rule
+at 1 − α = 0.90 the gate accepts 0.106509 of windows and holds the alarm on **331 of those 367**
+true-alarm windows; the homoscedastic variant holds **359 of 367**. The legacy `if`/`else`
+`RECORDED_RR_SCREEN` branch holds **0** and accepts 0.997464 of windows.
+
+**Why this is not shipped as the product's behaviour:** the conformal stage is a separately labelled
+stage, not a replacement for `api/gates.py`, and its thresholds are the demo constants. No safety gain
+is claimed for it — the measurement says the opposite at this sample size. `api/gates.py`'s hard ceiling
+(`HARD_HR_CEILING_BPM = 180`) outranks the gate: a window estimated at or above 180 bpm is never held,
+which is enforced in `decision_state` and asserted in `experiments/conformal/tests/`.
+
+**Residual risk to state plainly:** marginal coverage on new subjects is not guaranteed at n = 8
+(measured 0.809806 against a nominal 0.90 on `D_test`), and a coverage-mismatching interval is exactly
+what makes an abstention rule dangerous. Any future use as a real alarm must re-establish coverage on
+the target population first.
