@@ -1,40 +1,82 @@
 <h1 align="center">HYPERION-MDA</h1>
-<h3 align="center">An offline-first crew health workstation, and a post-project audit of why its heart-rate alarms were inconclusive</h3>
+<h3 align="center">An offline-first crew health workstation for long-duration spaceflight</h3>
 
 <p align="center">
   <img src="https://img.shields.io/badge/NASA%20Space%20Apps-Challenge%20prototype-0B3D91?logo=nasa&amp;logoColor=white" alt="NASA Space Apps Challenge prototype">
-  <img src="https://img.shields.io/badge/status-hackathon%20prototype%20%2B%20post--project%20audit-blue" alt="Hackathon prototype plus post-project audit">
+  <img src="https://img.shields.io/badge/Python-FastAPI%20%2B%20React-3776AB?logo=python&amp;logoColor=white" alt="Python, FastAPI and React">
   <img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="MIT licence">
   <img src="https://img.shields.io/badge/not%20a%20medical%20device-8b6f00" alt="Not a medical device">
 </p>
 
-> **Research prototype, not a medical device.** No astronaut data, no clinical validation, no flight
-> qualification. Every simulated value is badged **Simulated**; every recorded value is badged **RECORDED**.
+> **Prototype, not a medical device.** No astronaut data, no clinical validation. Simulated values are badged
+> **Simulated**; recorded values are badged **RECORDED**.
 
 ---
 
-## What this is
+## The problem
 
-**HYPERION-MDA was built for the NASA Space Apps Challenge** — an offline-first crew health console: separated
-physiological lanes (simulated / injected / recorded), alarm gates with explicit thresholds, an audit trail,
-and a React UI served from the same process as the API. It runs with no network and no third-party runtime
-dependencies.
+A crew on a Mars transit cannot wait for a doctor. Round-trip light time is up to 22 minutes, so clinical
+judgement has to run locally, offline, on one machine. HYPERION-MDA is built around that constraint.
 
-After the challenge, I went back to one number that had bothered me during the build. The workstation's
-heart-rate alarm cleared on a rule whose accuracy we had measured as roughly **23.7 bpm error, against a
-do-nothing baseline of 24.2 bpm**. That is not a passing number; it is a number that could be read either way.
-This repository contains that post-project audit.
+## What it does
 
-It is an **engineering diagnostic, not finished research**. It has one small dataset, no raw waveforms, and
-no new algorithm. What it does establish is *where* the error lives and *why* the obvious fix does not work
-at this scale.
+**Offline-first.** No network calls at runtime. The React UI is served by the same process as the API.
 
----
+**Three lanes that never merge.** Every measurement carries a provenance badge: **SIMULATED** (synthetic),
+**INJECTED** (scripted scenarios), **RECORDED** (PhysioNet wrist PPG, 8 participants). A simulated value can
+never be mistaken for a measurement.
 
-## The audit, in one table
+**Three-stage alarm gate.** An alarm is not simply "above 115 bpm":
 
-Slice the same evaluation windows by how much motion corrupted them. `Pipeline` is the frozen DSP estimator
-shipped in the prototype; `baseline` predicts the training mean and never looks at the signal.
+| Gate | Asks | Prevents |
+| :--- | :--- | :--- |
+| Sensor quality | Is the signal trustworthy? | Uncalibrated sensor passing as normal |
+| Exercise filter | Real tachycardia, or exertion? | Alarms during exercise; 180 bpm ceiling is never suppressed |
+| Active sensing | Is staleness driving the risk? | Alerting on a stale reading |
+
+Holds are time-limited (120 s) and always visible. Holding an alarm is not a safe alarm, so every hold is
+surfaced rather than hidden.
+
+**Audit trail.** Every state change, alert and acknowledgement is hash-chained and verifiable
+(`/api/audit/verify`). Tamper-*evidence*, not tamper-proofing.
+
+**Clinical workflow.** Organ risk panel, PVT checks, exam records, SBAR handoff between crew and surgeon,
+transport mode, GOES space-weather lane, session replay.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  A[Sensors<br/>simulated · injected · recorded] --> B[Lanes<br/>never merged]
+  B --> C[DSP heart rate]
+  C --> D{Sensor quality}
+  D --> E{Exercise filter}
+  E --> F{Active sensing}
+  F --> G[State + alert]
+  G --> H[Audit trail<br/>hash chained]
+```
+
+## Running it
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements-api.txt
+HOST=127.0.0.1 .venv/bin/python backend_api.py          # http://127.0.0.1:8000
+```
+
+Builds the SPA on first run if `web/dist` is absent. See `docs/WORKSTATION-RUNBOOK.md`.
+
+## Demo
+
+![Replay of recorded windows](docs/assets/conformal_trace_demo.gif)
+
+A **replay, not a live session**: 48 recorded windows from one exercise run (participant s8), played back at
+12.5 fps with the alarm gate evaluating each one. The band is an experimental confidence interval; where it
+crosses the 115 bpm line the gate holds. Raw waveforms are not shown — they are not in this repository.
+
+## A note on the heart-rate accuracy
+
+The recorded-lane estimate is not clinically usable. Its error is about **24 bpm** during exercise — close to
+a do-nothing baseline, so the aggregate alone says little. Sliced by motion, the error has structure:
 
 <!-- BEGIN strata-compact (generated by experiments/conformal/make_tables.py; do not edit) -->
 | Slice | Windows | Pipeline MAE (bpm) | No-signal baseline MAE (bpm) |
@@ -45,150 +87,26 @@ shipped in the prototype; `baseline` predicts the training mean and never looks 
 | High Exertion / Motion-Cadence Overlap | 796.00 | 22.95 | 19.19 |
 <!-- END strata-compact -->
 
-**What this says.** Pooled, the pipeline looks slightly better than a constant. That average is hiding two
-opposite populations. When the subject is calm the pipeline is genuinely better (**20.5** vs **23.7**). When
-motion dominates it is *worse* (**22.95** vs **19.19**) — during hard exercise, knowing nothing about the pulse
-beats reading a corrupted one. The pooled 23.7-vs-24.2 comparison is an average of a win and a loss, which is
-why it read as inconclusive.
+Beat a constant when still; lose to one under hard motion, because stepping in the 1.5–3 Hz band looks like a
+pulse. That is why the gate is conservative. `experiments/conformal/` holds an exploratory harness for
+replacing it with a calibrated abstention rule — **scaffolding only**: valid coverage needs nine calibration
+subjects and this dataset has four. Detail in [`docs/EXPERIMENT-DESIGN.md`](docs/EXPERIMENT-DESIGN.md).
 
-Two things follow, and both are why the project stops where it does:
+## Scope
 
-- **Hardcoded `if/else` gates cannot express this.** A threshold rule has no way to say "I am in the motion
-  regime where my own estimate is less trustworthy than a constant." It asserts, or it does not, and it
-  cannot tell which case it is in.
-- **Post-hoc calibration on four subjects cannot fix it.** See below.
-
----
-
-## The conformal module: scaffolding, not a result
-
-The `api/conformal.py` module and the study in `experiments/conformal/` implement split conformal prediction
-following Angelopoulos & Bates (2021) — the standard, distribution-free way to attach a calibrated interval to
-a point prediction and to abstain when the interval is too wide to support a decision. The intent was to
-replace the hardcoded gate with one that knows when it cannot decide.
-
-**At this scale the guarantee does not hold, and that is a statement about the data, not a discovery.**
-
-Finite-sample split conformal at a miscoverage level α needs the quantile index `ceil((m+1)(1−α))` to fall
-within `m` calibration units. At α = 0.10 that requires **m ≥ 9** disjoint, exchangeable calibration units.
-This study has **4 subjects**. The bound is therefore vacuous at the subject level — the interval is
-conservative to the point of uselessness, which is exactly what the measurement shows:
-
-| | Value |
-| :--- | :--- |
-| Mean 90 % interval width | **106.0 bpm** — wider than the alarm threshold it guards |
-| Calibration subjects | 4 (needs ≥ 9 at α = 0.10) |
-| Correlation of the uncertainty estimate with actual error | 0.59 on calibration subjects, **0.03** on held-out ones |
-| Real alarms the gate suppressed (adaptive rule) | **331 of 367** |
-
-The scale model learns who the subject is, not how hard the window is. That is why an interval it produces
-cannot separate a trustworthy window from an untrustworthy one, and why the gate ends up suppressing real
-alarms rather than noise. Measured, not surmised: the correlation collapses from 0.59 to 0.03 the moment the
-model meets subjects it was not calibrated on.
-
-**So this is presented as what it is:** working scaffolding for a gate that a larger cohort could use. It is
-not a validated method, and no coverage claim is made for any population. Closing the gap needs what the
-hackathon did not have — raw waveforms for a subject-disjoint cohort well past nine participants (PPG-DaLiA
-and TROIKA are the intended next sources) and a motion-invariant uncertainty proxy learned across subjects
-rather than per subject.
-
----
-
-## The demo, on one real recording
-
-![Six-second conformal trace over a real high-motion recording](docs/assets/conformal_trace_demo.gif)
-
-48 consecutive windows from one real run (participant s8, 102 s of exercise). The band is the calibrated
-interval; when it swallows the 115 bpm alarm line, the gate changes from `ACTIVE` to `ABSTAIN (HOLD)`. In this
-span the pipeline's mean error is **42.2 bpm** and the gate holds **28 of 48** windows — a picture of the
-failure the table describes. The raw pulse waveform is not drawn: those recordings are not in this repository
-and inventing them would be fabrication, so the ribbon shows measured motion intensity.
-
----
-
-## Architecture
-
-```mermaid
-flowchart LR
-  A[Signal sources<br/>simulated · injected · recorded] --> B[Lanes<br/>never merged]
-  B --> C[DSP heart rate<br/>frozen, no fitted parameters]
-  C --> D{Alarm gate<br/>115 / 180 bpm}
-  D --> E[State + alert]
-  E --> F[Audit trail]
-  C --> G[Calibrated interval<br/>experimental stage]
-  G --> H{Abstain?}
-  H -->|hold| I[HOLD, badge shown]
-  H -->|assert| D
-```
-
-The shipped gate (`api/gates.py`) is unchanged and is what the prototype runs. The conformal stage
-(`api/conformal.py`) is additive and separately labelled; it decides only whether an assertion may be made,
-and at this cohort size its answer is not trustworthy.
-
----
-
-## Where the data comes from
-
-| Lane | Source | What it means |
-| :--- | :--- | :--- |
-| **SIMULATED** | Synthetic generator | Badged everywhere. No measurement claim. |
-| **INJECTED** | Scripted scenarios | Badged. Exercises the alarm logic. |
-| **RECORDED** | PhysioNet Wrist PPG During Exercise v1.0.0 (ODC-By 1.0), 8 participants, 19 records | Real terrestrial exercise recordings. Everything measured here is measured on these. Not astronaut data. |
-
-Raw recordings are not bundled. Derived per-window artifacts in `results/` are recomputed from committed CSVs,
-so anyone can re-derive the numbers above without the raw files.
-
----
-
-## Running it
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements-api.txt
-HOST=127.0.0.1 .venv/bin/python backend_api.py          # http://127.0.0.1:8000
-```
-
-The workstation builds the SPA on first run if `web/dist` is absent.
-
-To reproduce or check the audit numbers:
-
-```bash
-python experiments/conformal/run_ablation.py --check     # regenerate and diff against results/
-python experiments/conformal/verify_ablation.py          # independent re-derivation, standard library only
-python experiments/conformal/make_tables.py --check      # documents match the CSVs
-```
-
----
-
-## Limitations, stated once
-
-- **Small cohort, one split.** 8 participants, 4 held out. A single record, `s4_run`, flips the sign of the
-  pooled comparison. Nothing here generalises past this dataset.
-- **No raw waveforms.** The DSP stage cannot be re-run from this repository; only the derived windows can.
-- **The conformal stage is not validated.** At 4 calibration subjects against a requirement of 9, its
-  interval is not meaningful for a population, and it is reported as scaffolding with a measured failure
-  mode, not as a result.
-- **Two thresholds were chosen after seeing test data** (τ = 110 bpm, regime cuts 0.4 / 0.6). Disclosed; the
-  full sweeps are published so no conclusion rests on them.
-- **Not a medical device.** 115 and 180 bpm are demo thresholds.
-
-Design decisions, rejected alternatives and reproduction commands for each stage:
-[`docs/EXPERIMENT-DESIGN.md`](docs/EXPERIMENT-DESIGN.md). Full method and per-slice detail:
-[`docs/CONFORMAL-ABSTENTION.md`](docs/CONFORMAL-ABSTENTION.md).
-
----
+Built for the NASA Space Apps Challenge under deadline. Evaluated on 8 participants of an open dataset with one
+split; a single record can flip a pooled comparison. No raw waveforms bundled, so the DSP stage cannot be
+re-run here — derived artifacts can. 115 and 180 bpm are demo thresholds.
 
 ## Repository map
 
-| Path | What lives there |
+| Path | Contents |
 | :--- | :--- |
-| `src/hyperion_mda/` | DSP, adapters, provenance. Imported by everything; imports nothing from `api/`. |
-| `api/` | Workstation runtime: gates, conformal stage, lanes, replay, audit, persistence. |
-| `web/` | React + TypeScript UI, served by the same process. |
-| `experiments/m6/` | The frozen leave-one-participant-out study and its pinned outputs. |
-| `experiments/conformal/` | The abstention scaffold: protocol, study modules, verifiers, tests. |
-| `results/` | Committed artifacts: strata audit, ablation, alpha sweep, risk-coverage, per-window scores. |
-| `docs/` | [Design record](docs/EXPERIMENT-DESIGN.md) · [study detail](docs/CONFORMAL-ABSTENTION.md) · [protocol](docs/M6-LOPO-PROTOCOL.md) · [safety issues](docs/SAFETY_ISSUES.md) · [architecture](docs/ARCHITECTURE.md) |
+| `src/hyperion_mda/` | DSP, adapters, provenance |
+| `api/` | Runtime: gates, lanes, replay, audit, workflow |
+| `web/` | React + TypeScript UI |
+| `experiments/` | Recorded-lane evaluation, abstention harness |
+| `results/` | Per-window and per-slice artifacts |
+| `docs/` | [Runbook](docs/WORKSTATION-RUNBOOK.md) · [API](docs/API-CONTRACT.md) · [Architecture](docs/ARCHITECTURE.md) · [Safety](docs/SAFETY_ISSUES.md) |
 
-Reference context, no endorsement implied: [NASA HRP hazards](https://www.nasa.gov/hrp/hazards/) ·
-[PhysioNet wrist dataset](https://physionet.org/content/wrist/1.0.0/) ·
-[Angelopoulos & Bates, A Gentle Introduction to Conformal Prediction](https://arxiv.org/abs/2107.07511)
+[PhysioNet wrist PPG](https://physionet.org/content/wrist/1.0.0/) (ODC-By 1.0) · [NASA HRP hazards](https://www.nasa.gov/hrp/hazards/)
