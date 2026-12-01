@@ -1,0 +1,3 @@
+Deliberately empty. `scratch/` is where throw-away probes and one-off debug scripts go while
+a change is being verified; nothing here is committed, and everything here is deleted once
+the check it was written for has passed. See AGENTS.md.

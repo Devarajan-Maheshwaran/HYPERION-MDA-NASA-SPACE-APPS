@@ -6,7 +6,8 @@ forward surgeon outbox with blackout/delay/hashed receipts, recorded-non-astrona
 OSD-575/GOES provenance panels, measured FL/DP benchmark artifact + Docs rendering,
 Dockerfile/compose/healthcheck and `run_workstation.sh --offline`. Verification in the
 current Linux environment: tests_api 152 passed + 79 subtests; full pytest 316 passed /
-49 skipped / 207 subtests (skips are Tkinter/raw-cache dependent); web 48 tests /
+49 skipped / 207 subtests (skips are Tkinter/raw-cache dependent; 356 total since the
+source-hash test); web 48 tests /
 10 files + typecheck + build; HTTP smoke 58/58; FL/DP `--verify` reproduces the artifact
 except moving `git_head` metadata. Docker image
 not built here (no daemon); real-browser Playwright still unavailable.
@@ -97,6 +98,14 @@ artifact was modified.
   and cross-checks two aggregates against `experiments/m6/outputs/` (565 checks). 355 Python tests pass,
   49 skip, 207 subtests pass (`scripts/report_counts.py`: 27 new pytest functions in
   `experiments/conformal/tests/`, 37 cases once parametrisation is expanded); `experiments/m6/verify_m6.py` still reports 1187 checks, 0 failed.
+- **Repository hygiene pass.** `scratch/` (git-ignored, and excluded from pytest by an explicit
+  `testpaths` so a stray probe can never be collected or shadow a real module) plus `AGENTS.md`, which
+  states the standing rules. Two uncalled functions were removed from `study_regimes.py`; all five
+  metric CSVs are byte-identical after the removal. `run_ablation.py` now records `source_sha256` over
+  the study code, so a dirty-tree run is tied to the exact analysis that produced it, and
+  `worktree_dirty_at_run` judges source only — a regenerating run always rewrites `results/`, which had
+  made the old flag report `true` for every run and therefore mean nothing. A test fails if analysis
+  code is edited without re-running the study.
 - **Dangling-doc pointers fixed, and a test now prevents them.** `api/conformal.py` aimed at an
   ABLATION study that was never written (the shipped one is `docs/CONFORMAL-ABSTENTION.md`), and
   `docs/SAFETY_ISSUES.md` at a README that does not exist (the material it cites is in

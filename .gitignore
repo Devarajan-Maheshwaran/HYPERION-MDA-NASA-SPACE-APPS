@@ -12,6 +12,10 @@ web/dist/
 .vite/
 *.local
 
+# Agent scratch space: throw-away probes only. Never source, never evidence. See AGENTS.md.
+scratch/*
+!scratch/.gitkeep
+
 # Local tooling caches and editor/OS scratch (never source or demo evidence).
 .pytest_cache/
 .mypy_cache/

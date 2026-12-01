@@ -8,8 +8,21 @@
   "sha256": "bc067191ecd23d812a9db1014aff83b29229714226203977c573539e82119b15"
  },
  "git": {
-  "head": "eda24baf4cdfe3d0d9c3360eef49a9b90dd71b69",
-  "worktree_dirty_at_run": true
+  "head": "d26a932aed5a4c18acfa58011ad12d041944c024",
+  "worktree_dirty_at_run": false,
+  "worktree_dirty_paths": [],
+  "note": "dirt is judged on source, not on results/ which a run always rewrites; source_sha256 pins the code these numbers came from"
+ },
+ "source_sha256": {
+  "experiments/conformal/study_ablation.py": "1dbc665d6b2c89a91aa61ced7db818970e25c797a4490206ba7227bbbe136cae",
+  "experiments/conformal/study_data.py": "b00f12e906cb94bc78b2ded13562c840d8050faf0cc833b13df3805ed58fd6d9",
+  "experiments/conformal/study_gate.py": "f583b24c24ed2ebd75ec1306edefade15a6ac871a2b8c446fd3979930df9c584",
+  "experiments/conformal/study_metrics.py": "e01d336e9ae47866e724fb3668e426c0163e38862d6d858a4c4dbb2809937e39",
+  "experiments/conformal/study_regimes.py": "0b7f4862f4b4c0849f711c0dcd46e4bee345c00c6a5bdd2a756c1c71a3321c9a",
+  "experiments/conformal/run_ablation.py": "b51f0de752bca45151cd34708ec8f7524bd6dea2d497ae6e02eff2f789e50a6f",
+  "experiments/conformal/make_figures.py": "81012006607ae567969f063518f93c1a83358df9a7cb97152f0f97da34df0b67",
+  "experiments/conformal/conformal-protocol.json": "bc067191ecd23d812a9db1014aff83b29229714226203977c573539e82119b15",
+  "api/conformal.py": "e7e3806bc17004517fcdbc3f8986deaab8a08259c6b8d68a6da07fd756077b9b"
  },
  "seed": 20261115,
  "bootstrap": {
@@ -22,7 +35,7 @@
   ],
   "reuse": "m6_metrics.bootstrap_indices / aggregate, imported, not re-implemented, so the aggregation semantics are identical to the frozen M6 analysis"
  },
- "runtime_ms": 369.508,
+ "runtime_ms": 360.186,
  "runtime_note": "wall-clock only; excluded from every test and from --check comparison",
  "samples": {
   "n_windows_total": 3332,
@@ -88,7 +101,7 @@
     "A1": 17.459504,
     "n_participants": 7
    },
-   "note": "the first pair reproduces experiments/m6/outputs/hr_aggregate.csv to the microsteradian (A1 23.671031 vs A0 24.177234), which is what validates this recomputation; removing the single condition s4_run, where A0's per-record level offset lives, reverses the sign (A0 16.687275 < A1 17.459504). Reported so the sentence in the README is checkable instead of being an assertion about the past."
+   "note": "the first pair reproduces experiments/m6/outputs/hr_aggregate.csv exactly (A1 23.671031 vs A0 24.177234), which is what validates this recomputation; removing the single condition s4_run, where A0's per-record level offset lives, reverses the sign (A0 16.687275 < A1 17.459504). Reported so the sentence in the README is checkable instead of being an assertion about the past."
   },
   "corr_sigma_hat_vs_abs_error_D_test": 0.034298,
   "corr_sigma_hat_vs_interference_share_D_test": -0.669751,
@@ -350,5 +363,5 @@
   "The 4-subject test fold is small. Everything here is a methods measurement on recorded non-astronaut exercise data; no coverage claim transfers to crew, to another dataset, or to a device.",
   "Split-conformal validity assumes exchangeability between D_cal and D_test. Held-out subjects are the opposite of exchangeable with the calibration subjects here (per-participant offsets of up to 76 bpm), so the empirical coverage number is itself a result under test, and the reported 90 % nominal interval must be read next to it."
  ],
- "run_utc": "2026-12-01T04:38:48+00:00"
+ "run_utc": "2026-12-01T06:13:00+00:00"
 }

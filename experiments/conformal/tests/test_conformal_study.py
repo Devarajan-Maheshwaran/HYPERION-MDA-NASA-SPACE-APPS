@@ -460,6 +460,30 @@ def test_manifest_declares_the_commit_inputs_and_output_hashes_it_claims():
     assert man["runtime_ms"] > 0
 
 
+def test_manifest_hashes_the_source_that_produced_the_numbers():
+    """`worktree_dirty_at_run` says the tree differed from HEAD; it does not say how.
+
+    `source_sha256` closes that gap: it pins the study code and the protocol the committed
+    numbers came from, so a dirty-tree run can be tied to the exact analysis that made it.
+    """
+    if not (RESULTS / "hyperion_run_manifest.json").is_file():
+        pytest.skip("results/ not generated yet")
+    man = json.loads((RESULTS / "hyperion_run_manifest.json").read_text(encoding="utf-8"))
+    hashed = man["source_sha256"]
+    # every study module, the protocol and the shared runtime library must be covered
+    expected = {f"experiments/conformal/study_{m}.py"
+                for m in ("ablation", "data", "gate", "metrics", "regimes")}
+    expected |= {"experiments/conformal/run_ablation.py",
+                 "experiments/conformal/conformal-protocol.json",
+                 "api/conformal.py"}
+    assert expected <= set(hashed), sorted(expected - set(hashed))
+    for rel, digest in hashed.items():
+        assert len(digest) == 64, rel
+        # the hash must describe the bytes on disk now, not a stale snapshot
+        assert hashlib.sha256((ROOT / rel).read_bytes()).hexdigest() == digest, (
+            f"{rel} changed after the manifest was written; re-run run_ablation.py")
+
+
 def test_figures_exist_and_match_the_manifest(built):
     man_path = ROOT / "docs" / "assets" / "conformal_figures_manifest.json"
     gif = ROOT / "docs" / "assets" / "conformal_trace_demo.gif"
