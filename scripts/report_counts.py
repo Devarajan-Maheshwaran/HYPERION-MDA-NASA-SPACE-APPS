@@ -52,6 +52,29 @@ def suite_count(directory: Path) -> tuple[int, str]:
     return ast_test_count(directory), "AST count (discovery needs extra dependencies)"
 
 
+def py_test_count(directory: Path) -> int:
+    """Count pytest-style test functions: module-level and in classes, without importing them.
+
+    `suite_count` above uses unittest discovery, which sees `TestCase` classes. The API and the
+    conformal-study suites are plain pytest functions, including `@parametrize`d ones, so a collected
+    count for those needs the AST. Parametrisation multiplies at collection time, so this number is
+    the count of test *functions*, which is the stable quantity to quote; the run output is authoritative
+    for what actually executed.
+    """
+    total = 0
+    for path in sorted(directory.rglob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                total += sum(1 for item in node.body
+                             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+                             and item.name.startswith("test"))
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name.startswith("test") and node.col_offset == 0:
+                    total += 1
+    return total
+
+
 def main() -> int:
     counts = reg.status_counts()
     ordered = [reg.MEASURED_LAB_SAMPLE, reg.RECORDED_NON_ASTRONAUT, reg.SIMULATED, reg.UNAVAILABLE]
@@ -63,7 +86,11 @@ def main() -> int:
     print("  source: signal_registry.CHANNELS (value-free registry)")
     print(f"tests/: {main_n} collected [{main_how}]")
     print(f"experiments/m6/tests/: {m6_n} collected [{m6_how}]")
-    print(f"combined: {main_n + m6_n} collected")
+    api_n = py_test_count(REPO_ROOT / "tests_api")
+    conf_n = py_test_count(REPO_ROOT / "experiments" / "conformal" / "tests")
+    print(f"tests_api/: {api_n} test functions [AST count, pytest style]")
+    print(f"experiments/conformal/tests/: {conf_n} test functions [AST count, pytest style]")
+    print(f"combined: {main_n + m6_n} collected (unittest), + {api_n} + {conf_n} pytest functions")
     print("Note: collected != executed. Class-level skips (no Tkinter, no dataset cache)")
     print("reduce the number unittest reports as run. Quote the command output for runs.")
     return 0

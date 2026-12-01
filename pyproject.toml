@@ -9,6 +9,19 @@ description = "Local-only research prototype for exploring health telemetry work
 requires-python = ">=3.10"
 dependencies = []
 
+[project.optional-dependencies]
+# Only for re-running the measurement studies and redrawing the figures (experiments/m6,
+# experiments/conformal). The workstation API and the desktop app need none of this: `dependencies`
+# above stays empty on purpose so the runtime keeps no third-party footprint. Versions are the ones
+# the results/ artifacts and docs/assets/ figures were produced with; the studies themselves need
+# neither matplotlib nor Pillow.
+analysis = [
+  "numpy==2.4.6",
+  "scipy==1.17.1",
+  "matplotlib==3.11.2",
+  "Pillow==13.0.0",
+]
+
 [project.scripts]
 hyperion-mda = "hyperion_mda.app:main"
 

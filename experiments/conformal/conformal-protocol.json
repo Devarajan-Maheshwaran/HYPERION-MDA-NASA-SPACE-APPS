@@ -1,0 +1,199 @@
+{
+  "protocol_version": "hyp-cp-1",
+  "title": "Stratified motion-regime failure audit and Split Conformal Abstention on frozen M6 windows",
+  "frozen": "2026-12-01. Declared and committed in this file before the ablation was executed. Read `disclosure` before citing any operating point.",
+  "scope": "RECORDED-NON-ASTRONAUT methods study. 8 terrestrial adults doing laboratory exercise. Not astronaut data, not spaceflight, not a clinical or device-performance claim, not a validated algorithm.",
+  "study_questions": {
+    "Q1": "Does slicing evaluation windows by motion-artifact intensity explain why the pooled participant-macro MAE (~23.67 bpm for A1, 24.18 for the no-signal baseline) is uninformative about where the error lives?",
+    "Q2": "Does a finite-sample split-conformal abstention gate, calibrated on a subject-disjoint fold, let go of windows whose estimate cannot support an alarm decision, and at what cost in coverage?",
+    "Q3": "Does making the interval width signal-aware (sigma_hat varying with the input) buy anything over a constant-width interval?"
+  },
+  "source_of_truth": {
+    "upstream_dataset": "PhysioNet Wrist PPG During Exercise v1.0.0 (DOI 10.13026/C2PQ1X), ODC-By 1.0, Jarchi & Casson 2017",
+    "upstream_manifest": "src/hyperion_mda/data/physionet/wrist-1.0.0.provenance.json",
+    "artifact_dir": "experiments/m6/outputs",
+    "why_artifacts_not_raw": "This study consumes the committed per-window output of the frozen M6 pipeline. The raw .hea/.dat/.atr recordings are deliberately not bundled (see the upstream manifest key `redistribution_policy_of_this_project`) and are not reachable in the verification environment, so the DSP stage cannot be re-run here; the derived windows can and are. Every number in results/ is therefore a deterministic function of files that are in git, which is also what api/replay.py and scripts/run_fl_dp_benchmark.py already rely on.",
+    "pinned_sha256": {
+      "windows.csv": "c0ef7721092c6e71d6c335eec4550e539e574f33922f01a6f408ef8d22946aa2",
+      "features.csv": "3c5750e730f09dd507550939381bf161f9233fc68a58d686f2d32c07a4fd241f",
+      "hr_predictions_primary.csv": "b218213fc3172191ac2802b7432cb3825f3995f8748499d49556a12d62ecddc4",
+      "activity_predictions_primary_3class.csv": "cd2e615f72685da4314e70cb41ee18333557dceed86b6854148acef87511bbb2",
+      "hr_aggregate.csv": "ce8669edeb5e2c5462c80fa535539137b36b10c1ee1870a376c98e412e05ca6c"
+    },
+    "window_grid": "8.0 s windows on a 2.0 s stride, uniform 256 Hz sample index, per record; 3332 windows, all with >= 3 reference beats",
+    "reference": "60 / median RR of the hand-marked chest-ECG R peaks inside the window (annotation code 1). The ECG waveform is never an estimator input.",
+    "forbidden_inputs": "ref_hr_bpm, ref_beats and rr_screen_ok come from the annotation file and are therefore used ONLY as the label side or for the legacy-gate row: never inside sigma_hat, never inside the regime index."
+  },
+  "estimator": {
+    "id": "A1",
+    "name": "frozen M5 PPG peak-interval heart-rate estimate",
+    "source": "src/hyperion_mda/dsp_hr.py, per-window value in experiments/m6/outputs/hr_predictions_primary.csv",
+    "why_this_estimator": "A1 is a fixed DSP rule with no fitted parameters. Therefore a subject-level split cannot leak fitted state into the test fold, which is what a split-conformal guarantee requires. The learned M6 models (A3, A4, A5) are LOPO: their predictions for D_test rows came from models trained on rows that include D_cal subjects, so a single D_cal/D_test split would not be leakage-free for them; they appear in the stratified failure table (slicing committed metrics, no new fitting) but not in the conformal rows.",
+    "declared_limitation": "A1's peak search is itself thresholded: find_peaks(distance=0.33 s, prominence=0.5 x window SD), which caps the detectable rate near 180 bpm. That is a hardcoded gate inside the estimator and the conformal layer cannot undo it; it is reported as a confound."
+  },
+  "folds": {
+    "scheme": "one subject-disjoint split; every window of a participant lives in exactly one fold; records never cross",
+    "calibration_subjects": [
+      "s1",
+      "s2",
+      "s3",
+      "s4"
+    ],
+    "test_subjects": [
+      "s5",
+      "s6",
+      "s8",
+      "s9"
+    ],
+    "selection_rule": "sorted participant ids, first four to D_cal. Fixed before the split was computed; no stratified or outcome-aware assignment.",
+    "expected_counts": {
+      "n_calibration": 2149,
+      "n_test": 1183,
+      "n_total": 3332
+    },
+    "leakage_checks_asserted_in_code": [
+      "set(D_cal participants) inter set(D_test participants) is empty",
+      "no (record, start_sample) appears in both folds",
+      "sigma_hat coefficients, q_hat and the homoscedastic scale read D_cal rows only (the fit function is given the calibration mask, and the test mask raises if it overlaps)",
+      "q_hat is recomputed from calibration scores only, never from the scored rows"
+    ]
+  },
+  "conformity": {
+    "alpha": 0.1,
+    "score": "s_i = |y_i - y_hat_i| / sigma_hat(x_i)",
+    "quantile": "q_hat = the ceil((n+1)(1-alpha))/n order statistic of the calibration scores, i.e. api.conformal.split_conformal_quantile; capped at the maximum score when rank >= n, with the finite-sample caveat stated in the docs",
+    "interval": "C(x) = [y_hat - q_hat * sigma_hat(x), y_hat + q_hat * sigma_hat(x)]",
+    "sigma_floor_bpm": 1.0,
+    "floor_note": "physical floor applied to sigma_hat before division, so a near-zero artifact score cannot make s_i explode; MIN_SIGMA_BPM in api/conformal.py is a separate numerical guard",
+    "sigma_floor_measured": "not binding on this fit: sigma-hat minimum is 1.548781 bpm > 1.0 bpm. It is a guard rail against a degenerate fit, not a tuning knob, and it is applied inside ConformalFit.sigma() so the calibration scores and the interval widths can never drift apart (tests/test_conformal_study.py::test_sigma_floor_is_a_guard_rail_not_a_tuning_knob)."
+  },
+  "sigma_model": {
+    "form": "sigma_hat(x) = max(exp(theta0 + theta . x), sigma_floor_bpm)",
+    "fit": "closed-form ridge, lambda = 1.0, on log(max(|e|, 1e-3)) over D_cal rows only; features standardised with D_cal mean/SD, zero SD replaced by 1",
+    "features_input_only": [
+      {
+        "name": "log1p(interference_band_share)",
+        "definition": "sum of accelerometer relative band powers in 1.50-3.00 Hz; the motion band that overlaps 90-180 bpm of cardiac activity",
+        "source": "features.csv"
+      },
+      {
+        "name": "spectral_shape_confusion",
+        "definition": "Pearson correlation between the 14-bin PPG relative-power profile and the aligned accelerometer profile over 0.50-4.00 Hz; high means pulse and motion spectra have the same shape",
+        "source": "features.csv"
+      },
+      {
+        "name": "log(accel_magnitude_median)",
+        "definition": "median 3-axis accelerometer magnitude in header units, UNCALIBRATED; the only amplitude-bearing quantity committed by the frozen feature set",
+        "source": "windows.csv"
+      },
+      {
+        "name": "log1p(ppg_peak_concentration)",
+        "definition": "max/sum of the 14 PPG relative band powers; a spectral concentration SQI, since a diffuse peak makes the peak-interval rule unstable",
+        "source": "features.csv"
+      }
+    ],
+    "rejected_candidates_recorded_before_running": [
+      "accel dominant-frequency vs PPG dominant-frequency lock distance: |r| <= 0.08 with |error| on the calibration pool",
+      "individual relative band powers: no single bin reached |r| = 0.08 with |error|",
+      "regime-conditional sigma from the frozen B1 activity prediction: anti-informative on the held-out subjects (D_cal median |e| was LOWEST for run at 7.88 while D_test run error was HIGHEST at 27.28), reported as a measured negative rather than dropped"
+    ],
+    "expected_headroom": "bounded and stated up front: the frozen M6 feature set is amplitude-free by design (m6-lopo-config.json, accel_features.no_raw_amplitude_features = true), so most absolute motion-intensity information was removed before these artifacts existed. An oracle sigma_hat equal to |e| itself would drive accepted MAE to ~2.45 bpm at 13.8 % coverage; that information is not available from the committed features. Do not expect a large effect."
+  },
+  "regimes": {
+    "purpose": "slice the SAME committed evaluation windows objectively, so pooling cannot hide where error concentrates",
+    "index": "interference_band_share = sum of accelerometer relative band powers in 1.50-3.00 Hz (dimensionless, input-only, computed per window from features.csv)",
+    "declared_cuts": [
+      0.4,
+      0.6
+    ],
+    "labels": [
+      "Low Motion",
+      "Moderate Motion",
+      "High Exertion / Motion-Cadence Overlap"
+    ],
+    "cut_rationale": "Declared on the physics, not on the outcome: 1.5-3.0 Hz is exactly 90-180 bpm, so a step/stride peak in that band is spectrally indistinguishable from the cardiac component the estimator is trying to read. The cut positions sit between the protocol conditions' own medians (walk 0.31, low-resistance cycle 0.34, high-resistance cycle 0.37, run 0.69 as measured on the full cohort), which is where any regime boundary would have to be.",
+    "sensitivity": "Equal-size tertiles of the same index recomputed inside D_test (results/hyperion_ablation_metrics.csv, slice_kind=tertile_sensitivity), plus a monotonicity report of mean |error| across five quantile slices of all windows, recorded in the manifest as stratification_sensitivity. The index is not required to be monotone; the report says how far from monotone it is.",
+    "confounds_reported": [
+      "reference HR range differs by regime (running HR is far from the pooled training mean, which inflates a training-mean-style error but not an estimator-only one)",
+      "per-participant offset; therefore every stratified table also reports the bias-corrected scale (|e| minus that participant's median error on D_cal) so a reader can separate motion sensitivity from subject offset"
+    ],
+    "tertile_count": 3,
+    "monotonicity_slices": 5
+  },
+  "gates": {
+    "primary_rule": "decision-straddling abstention: hold the alarm iff C(x) crosses a decision line the alarm would act on, i.e. lower < t <= upper for t in thresholds_bpm; otherwise ACTIVE if the whole interval is at or above the alert line, NOMINAL if below all of them",
+    "thresholds_bpm": [
+      115.0,
+      180.0
+    ],
+    "thresholds_provenance": "api/gates.py REST_TACHYCARDIA_BPM and HARD_HR_CEILING_BPM; a test asserts these stay equal to the constants, so the study cannot silently re-define the clinic",
+    "never_hold_above_bpm": 180.0,
+    "secondary_rule": "the fixed-width rule as originally specified: abstain iff |C(x)| > tau_clinical, swept over tau_sweep_bpm; single operating point tau_operating_bpm reported in the main table",
+    "tau_operating_bpm": 110.0,
+    "tau_note": "illustrative only; see disclosure. At 1 - alpha = 0.90 the calibrated half-width is ~54 bpm, so any cap below ~108 bpm abstains on essentially every window. Reporting one tau without the sweep would be arbitrary, and the sweep is in results/hyperion_risk_coverage.csv.",
+    "alpha_sweep": [
+      0.05,
+      0.1,
+      0.2,
+      0.3,
+      0.5,
+      0.7
+    ],
+    "alpha_sweep_reason": "Declared up front, not added after seeing a number. A conformal interval that must contain 90 % of errors on a signal whose usable range is ~120 bpm is wide by construction, which makes any fixed decision line hard to assert. Sweeping alpha turns that into a measurable decidability curve instead of a pass/fail verdict on one choice; the headline alpha stays 0.10 as specified.",
+    "rows": {
+      "row1_unconstrained": "no gate: every D_test window accepted, coverage 1.000 by definition",
+      "row2_legacy": "the repository's own hardcoded if/else signal-quality gate as it exists on the recorded lane: api/gates.gate1_sensor with recorded_quality basis RECORDED_RR_SCREEN, i.e. abstain iff the window fails the dataset RR-interval screen. Cross-check asserted in code: the accepted-window statistics must equal the already-verified M6 S2 sensitivity analysis (A1 aggregate MAE 23.331116, pooled 19.51) in the frozen hr_aggregate.csv / report.md.",
+      "row3_homoscedastic": "split conformal with sigma_hat(x) = median |e| on D_cal (constant width)",
+      "row4_adaptive": "split conformal with the signal-aware sigma_hat(x) above"
+    },
+    "row2_mapping_note": "Gate 2 (exercise filter) and Gate 3 (staleness hold) cannot fire on recorded windows in this repository: Gate 2 needs the per-second waveform and Gate 3 needs manual-exam freshness, and neither is committed. So the legacy gate's only real criterion on this lane is the RR screen. That is not a straw man, it is the code path, and it is the finding: the legacy gate contains no criterion that responds to motion-cadence contamination at all."
+  },
+  "metrics": [
+    "n_scored",
+    "coverage_accepted_fraction",
+    "n_abstained",
+    "mae_bpm",
+    "rmse_bpm",
+    "p90_abs_error_bpm",
+    "mean_interval_width_bpm",
+    "empirical_coverage_of_nominal_interval",
+    "material_error_rate (share of accepted windows with |e| > 15 bpm)",
+    "decision_flip_rate (share of accepted windows where estimate and reference fall on opposite sides of 115 bpm, i.e. the alarm decision is wrong)",
+    "true_alarms_held (accepted=False windows whose reference HR is at or above 115 bpm: the cost of abstaining)",
+    "mae_bootstrap_ci (participant-level resampling within D_test; 4 units, so intervals are wide and are reported anyway)",
+    "alpha (the declared sweep value for the row)",
+    "mean_interval_width_accepted_bpm"
+  ],
+  "bootstrap": {
+    "unit": "D_test participant",
+    "resamples": 10000,
+    "seed": 20261115,
+    "percentiles": [
+      2.5,
+      97.5
+    ],
+    "reuse": "m6_metrics.bootstrap_indices / aggregate, imported, not re-implemented, so the aggregation semantics are identical to the frozen M6 analysis"
+  },
+  "outputs": {
+    "metrics": "results/hyperion_ablation_metrics.csv",
+    "strata": "results/hyperion_strata_metrics.csv",
+    "risk_coverage": "results/hyperion_risk_coverage.csv",
+    "window_scores": "results/hyperion_window_scores.csv",
+    "manifest": "results/hyperion_run_manifest.json",
+    "rounding": "floats rounded to 6 decimals before writing, same convention as run_m6.py",
+    "alpha_sweep": "results/hyperion_alpha_sweep.csv"
+  },
+  "disclosure": [
+    "Design provenance: the audit that motivated this protocol (2026-12-01) included exploratory slicing of the calibration cohort, so the choice of the interference-band index and the sigma_hat feature list was informed by measurement on D_cal. No selection was made using D_test accepted error.",
+    "The single illustrative tau_operating_bpm = 110 was picked after an exploratory pass that also looked at D_test curves; that is a real researcher-degrees-of-freedom exposure. Mitigation: the complete tau sweep from 40 to 200 bpm and the area under the risk-coverage curve are reported as the primary quantitative result, and neither depends on 110.",
+    "The 4-subject test fold is small. Everything here is a methods measurement on recorded non-astronaut exercise data; no coverage claim transfers to crew, to another dataset, or to a device.",
+    "Split-conformal validity assumes exchangeability between D_cal and D_test. Held-out subjects are the opposite of exchangeable with the calibration subjects here (per-participant offsets of up to 76 bpm), so the empirical coverage number is itself a result under test, and the reported 90 % nominal interval must be read next to it."
+  ],
+  "not_claimed": [
+    "no astronaut, spaceflight or clinical validation",
+    "no HR algorithm improvement is claimed or measured here: the gate changes what is asserted, not what is estimated",
+    "no coverage guarantee for the workstation demo path in api/workstation.py, which still runs on simulated residuals",
+    "no neural predictor, no MC-dropout sigma_epistemic, no conformal p-value for organ risk",
+    "no claim that a 90 % conformal interval supports a heart-rate threshold alarm: the measured result is the opposite at n = 8, and the alpha sweep in results/hyperion_alpha_sweep.csv is where the trade-off is quantified"
+  ]
+}

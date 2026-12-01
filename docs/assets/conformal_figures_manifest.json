@@ -1,0 +1,96 @@
+{
+  "generated_by": "python experiments/conformal/make_figures.py",
+  "requires": "results/hyperion_*.csv written by python experiments/conformal/run_ablation.py",
+  "protocol_version": "hyp-cp-1",
+  "inputs_pinned": {
+    "windows.csv": "c0ef7721092c6e71d6c335eec4550e539e574f33922f01a6f408ef8d22946aa2",
+    "features.csv": "3c5750e730f09dd507550939381bf161f9233fc68a58d686f2d32c07a4fd241f",
+    "hr_predictions_primary.csv": "b218213fc3172191ac2802b7432cb3825f3995f8748499d49556a12d62ecddc4",
+    "activity_predictions_primary_3class.csv": "cd2e615f72685da4314e70cb41ee18333557dceed86b6854148acef87511bbb2",
+    "hr_aggregate.csv": "ce8669edeb5e2c5462c80fa535539137b36b10c1ee1870a376c98e412e05ca6c"
+  },
+  "note": "Every drawn quantity is a measured per-window value from the five SHA-pinned frozen M6 artifacts. No PPG waveform is shown: the raw recordings are not in this repository and inventing samples would be fabrication. Deterministic given the artifacts; the only randomness in the study (the bootstrap) lives in the CSVs, not in the figures.",
+  "outputs": {
+    "risk_coverage_curve.svg": {
+      "path": "docs/assets/risk_coverage_curve.svg",
+      "sha256": "983ca03e7412b3e30a65cfef301671891f0117334d294f97288f98d1c06c1499",
+      "bytes": 117315,
+      "notes": {
+        "curve_source": "results/hyperion_risk_coverage.csv (per-window abstention statistic ranking, no threshold chosen in the figure)",
+        "R1_unconstrained": {
+          "aurc_mae_bpm": 21.560414,
+          "curve_points": 109,
+          "tau_sweep_points": 0
+        },
+        "R2_legacy_hardcoded": {
+          "aurc_mae_bpm": 21.560396,
+          "curve_points": 109,
+          "tau_sweep_points": 0
+        },
+        "R3_homoscedastic_conformal": {
+          "aurc_mae_bpm": 21.560414,
+          "curve_points": 109,
+          "tau_sweep_points": 17
+        },
+        "R4_adaptive_conformal": {
+          "aurc_mae_bpm": 22.207932,
+          "curve_points": 109,
+          "tau_sweep_points": 17
+        }
+      }
+    },
+    "conformal_trace_demo.gif": {
+      "path": "docs/assets/conformal_trace_demo.gif",
+      "sha256": "9feba6270205684d798c1843eedcf5614c41dd1bf6ddb8c5a1607fd9ce3eb2e6",
+      "bytes": 1296987,
+      "notes": {
+        "record": "s8_run",
+        "participant": "s8",
+        "window_start_samples": [
+          24576,
+          48640
+        ],
+        "n_windows": 48,
+        "span_seconds": 102.0,
+        "segment_selection": "contiguous same-record span inside D_test with the largest mean |error| (512-sample stride asserted, so no gaps)",
+        "mean_abs_error_bpm": 42.241112,
+        "n_held_of_span": 28,
+        "frames": 75,
+        "fps": 12.5,
+        "frame_duration_ms": 80,
+        "duration_s": 6.0,
+        "frames_read_back_from_file": 37,
+        "total_duration_ms_read_back": 6000,
+        "frame_merge_note": "Pillow drops consecutive visually identical frames and adds their 80 ms to the next one, so frames_read_back_from_file <= frames while the total duration stays exactly 6000 ms",
+        "n_windows_in_segment": 48,
+        "segment": {
+          "selection_rule": "contiguous same-record span of 48 held-out windows with the largest mean |error|, scanned at a 2-window stride, 512-sample (2.0 s) spacing asserted",
+          "start_position_in_D_test": 786,
+          "mean_abs_error_bpm": 42.241112,
+          "windows_visible_at_once": 12,
+          "held_windows_in_span": 28
+        },
+        "interval_width_bpm": [
+          20.245752,
+          108.087107
+        ],
+        "ppg_bins": [
+          "ppg_rel_0.50-0.75Hz",
+          "ppg_rel_0.75-1.00Hz",
+          "ppg_rel_1.00-1.25Hz",
+          "ppg_rel_1.25-1.50Hz",
+          "ppg_rel_1.50-1.75Hz",
+          "ppg_rel_1.75-2.00Hz",
+          "ppg_rel_2.00-2.25Hz",
+          "ppg_rel_2.25-2.50Hz",
+          "ppg_rel_2.50-2.75Hz",
+          "ppg_rel_2.75-3.00Hz",
+          "ppg_rel_3.00-3.25Hz",
+          "ppg_rel_3.25-3.50Hz",
+          "ppg_rel_3.50-3.75Hz",
+          "ppg_rel_3.75-4.00Hz"
+        ]
+      }
+    }
+  }
+}

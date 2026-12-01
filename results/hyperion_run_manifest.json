@@ -1,0 +1,354 @@
+{
+ "title": "HYPERION-MDA stratified motion-regime audit and split-conformal abstention ablation",
+ "scope": "RECORDED-NON-ASTRONAUT methods study. 8 terrestrial adults doing laboratory exercise. Not astronaut data, not spaceflight, not a clinical or device-performance claim, not a validated algorithm.",
+ "command": "python experiments/conformal/run_ablation.py",
+ "protocol": {
+  "path": "experiments/conformal/conformal-protocol.json",
+  "version": "hyp-cp-1",
+  "sha256": "bc067191ecd23d812a9db1014aff83b29229714226203977c573539e82119b15"
+ },
+ "git": {
+  "head": "eda24baf4cdfe3d0d9c3360eef49a9b90dd71b69",
+  "worktree_dirty_at_run": true
+ },
+ "seed": 20261115,
+ "bootstrap": {
+  "unit": "D_test participant",
+  "resamples": 10000,
+  "seed": 20261115,
+  "percentiles": [
+   2.5,
+   97.5
+  ],
+  "reuse": "m6_metrics.bootstrap_indices / aggregate, imported, not re-implemented, so the aggregation semantics are identical to the frozen M6 analysis"
+ },
+ "runtime_ms": 369.508,
+ "runtime_note": "wall-clock only; excluded from every test and from --check comparison",
+ "samples": {
+  "n_windows_total": 3332,
+  "n_calibration": 2149,
+  "n_test": 1183,
+  "calibration_subjects": [
+   "s1",
+   "s2",
+   "s3",
+   "s4"
+  ],
+  "test_subjects": [
+   "s5",
+   "s6",
+   "s8",
+   "s9"
+  ],
+  "n_records": 19,
+  "n_participants": 8
+ },
+ "estimator": {
+  "id": "A1",
+  "name": "frozen M5 PPG peak-interval heart-rate estimate",
+  "source": "src/hyperion_mda/dsp_hr.py, per-window value in experiments/m6/outputs/hr_predictions_primary.csv",
+  "why_this_estimator": "A1 is a fixed DSP rule with no fitted parameters. Therefore a subject-level split cannot leak fitted state into the test fold, which is what a split-conformal guarantee requires. The learned M6 models (A3, A4, A5) are LOPO: their predictions for D_test rows came from models trained on rows that include D_cal subjects, so a single D_cal/D_test split would not be leakage-free for them; they appear in the stratified failure table (slicing committed metrics, no new fitting) but not in the conformal rows.",
+  "declared_limitation": "A1's peak search is itself thresholded: find_peaks(distance=0.33 s, prominence=0.5 x window SD), which caps the detectable rate near 180 bpm. That is a hardcoded gate inside the estimator and the conformal layer cannot undo it; it is reported as a confound."
+ },
+ "conformity": {
+  "alpha": 0.1,
+  "q_hat_adaptive": 4.012197,
+  "q_hat_homoscedastic": 4.964469,
+  "homoscedastic_sigma_bpm": 10.677306,
+  "adaptive_sigma_diagnostics": {
+   "r2": 0.177071,
+   "coef_intercept_bpm_log": 2.165103,
+   "coef_standardised": {
+    "log1p(interference_band_share)": -0.411902,
+    "spectral_shape_confusion": 0.419744,
+    "log(accel_magnitude_median)": 0.611909,
+    "log1p(ppg_peak_concentration)": -0.229511
+   },
+   "sigma_min_bpm": 1.548781,
+   "sigma_max_bpm": 159.981897,
+   "floor_binding_count": 0.0,
+   "empirical_coverage_on_D_cal": 0.900419
+  },
+  "feature_names": [
+   "log1p(interference_band_share)",
+   "spectral_shape_confusion",
+   "log(accel_magnitude_median)",
+   "log1p(ppg_peak_concentration)"
+  ]
+ },
+ "gate_diagnostics": {
+  "headline_sign_flip": {
+   "all_windows_participant_macro_bpm": {
+    "A0": 24.177234,
+    "A1": 23.671031,
+    "n_participants": 8
+   },
+   "excluding_s4_run_participant_macro_bpm": {
+    "A0": 16.687275,
+    "A1": 17.459504,
+    "n_participants": 7
+   },
+   "note": "the first pair reproduces experiments/m6/outputs/hr_aggregate.csv to the microsteradian (A1 23.671031 vs A0 24.177234), which is what validates this recomputation; removing the single condition s4_run, where A0's per-record level offset lives, reverses the sign (A0 16.687275 < A1 17.459504). Reported so the sentence in the README is checkable instead of being an assertion about the past."
+  },
+  "corr_sigma_hat_vs_abs_error_D_test": 0.034298,
+  "corr_sigma_hat_vs_interference_share_D_test": -0.669751,
+  "corr_sigma_hat_vs_abs_error_D_cal": 0.589883,
+  "interference_share_vs_abs_error_all_windows_spearman": -0.06214,
+  "mean_abs_error_by_quintile_of_interference_bpm": [
+   23.961602,
+   20.05645,
+   14.113072,
+   18.273884,
+   23.546178
+  ],
+  "interval_width_bpm_adaptive_min_median_max": [
+   15.594053,
+   64.610767,
+   292.537869
+  ],
+  "interval_width_bpm_homoscedastic_constant": 106.01431,
+  "n_D_test_sigma_hat_below_10_bpm": 776,
+  "n_D_test_true_alarms_ref_ge_115": 367,
+  "n_D_test_ref_ge_180": 0,
+  "n_D_test_abs_error_gt_15": 706,
+  "rate_D_test_abs_error_gt_15": 0.596788
+ },
+ "gates": {
+  "primary_rule": "decision-straddling abstention: hold the alarm iff C(x) crosses a decision line the alarm would act on, i.e. lower < t <= upper for t in thresholds_bpm; otherwise ACTIVE if the whole interval is at or above the alert line, NOMINAL if below all of them",
+  "thresholds_bpm": [
+   115.0,
+   180.0
+  ],
+  "never_hold_above_bpm": 180.0,
+  "secondary_rule": "the fixed-width rule as originally specified: abstain iff |C(x)| > tau_clinical, swept over tau_sweep_bpm; single operating point tau_operating_bpm reported in the main table",
+  "tau_operating_bpm": 110.0,
+  "tau_sweep_bpm": [
+   40.0,
+   50.0,
+   60.0,
+   70.0,
+   80.0,
+   90.0,
+   100.0,
+   110.0,
+   120.0,
+   130.0,
+   140.0,
+   150.0,
+   160.0,
+   170.0,
+   180.0,
+   190.0,
+   200.0
+  ],
+  "row2_mapping": "Gate 2 (exercise filter) and Gate 3 (staleness hold) cannot fire on recorded windows in this repository: Gate 2 needs the per-second waveform and Gate 3 needs manual-exam freshness, and neither is committed. So the legacy gate's only real criterion on this lane is the RR screen. That is not a straw man, it is the code path, and it is the finding: the legacy gate contains no criterion that responds to motion-cadence contamination at all.",
+  "row2_legacy_info": {
+   "criterion": "RECORDED_RR_SCREEN (api/gates.gate1_sensor recorded-lane branch)",
+   "n_abstained": 31,
+   "constants_used": [
+    "rr_screen_ok"
+   ]
+  }
+ },
+ "stratification_sensitivity": {
+  "n_quantile_slices": 5,
+  "mean_abs_error_per_slice_bpm": [
+   23.961602,
+   20.05645,
+   14.113072,
+   18.273884,
+   23.546178
+  ],
+  "monotone_in_mean": false,
+  "spearman_rank_correlation": -0.06214,
+  "ties": "ties broken by index order; ties are 0.06 % of windows"
+ },
+ "regimes": {
+  "index": "interference_band_share = sum of accelerometer relative band powers in 1.50-3.00 Hz (dimensionless, input-only, computed per window from features.csv)",
+  "declared_cuts": [
+   0.4,
+   0.6
+  ],
+  "labels": [
+   "Low Motion",
+   "Moderate Motion",
+   "High Exertion / Motion-Cadence Overlap"
+  ]
+ },
+ "inputs_pinned": {
+  "windows.csv": "c0ef7721092c6e71d6c335eec4550e539e574f33922f01a6f408ef8d22946aa2",
+  "features.csv": "3c5750e730f09dd507550939381bf161f9233fc68a58d686f2d32c07a4fd241f",
+  "hr_predictions_primary.csv": "b218213fc3172191ac2802b7432cb3825f3995f8748499d49556a12d62ecddc4",
+  "activity_predictions_primary_3class.csv": "cd2e615f72685da4314e70cb41ee18333557dceed86b6854148acef87511bbb2",
+  "hr_aggregate.csv": "ce8669edeb5e2c5462c80fa535539137b36b10c1ee1870a376c98e412e05ca6c"
+ },
+ "outputs_sha256": {
+  "hyperion_ablation_metrics.csv": "ff3131e0ae0caa87bfa874d41dda546cf5d613461b7d7f8e0c2fc56eb35411bf",
+  "hyperion_strata_metrics.csv": "bf850b98f0372ce1bfe765cc9fc7a02e412f6782be3516739f30ba0767cdba2c",
+  "hyperion_window_scores.csv": "d1339778a6f2c1a6c47f0374a2c64e7e20d27a9eddfb7e7b7255b95eea5c9d82",
+  "hyperion_risk_coverage.csv": "9b1ca3ae7f5cb74f11915d299b63584873cb2a9128872e1f11abbfe06ed1108d",
+  "hyperion_alpha_sweep.csv": "267b0565a4b623ce58883d05355e55d883be13374943e06eef1ee7b1e683fa85"
+ },
+ "headline_overall": {
+  "R1_unconstrained|none": {
+   "alpha": 0.1,
+   "n_windows": 1183,
+   "n_accepted": 1183,
+   "n_abstained": 0,
+   "coverage_accepted_fraction": 1.0,
+   "mae_bpm": 20.447685,
+   "rmse_bpm": 25.634506,
+   "median_abs_error_bpm": 17.93603,
+   "p90_abs_error_bpm": 40.90683,
+   "mean_bias_bpm": 5.040026,
+   "mean_interval_width_bpm": null,
+   "mean_interval_width_accepted_bpm": null,
+   "empirical_coverage_of_nominal_interval": null,
+   "material_error_rate": 0.596788,
+   "decision_flip_rate": 0.416737,
+   "true_alarms_held": 0,
+   "true_alarms_held_rate": 0.0,
+   "mae_participant_macro_bpm": 18.547856,
+   "mae_ci_low_bpm": 10.92217,
+   "mae_ci_high_bpm": 26.044566,
+   "mae_n_participants": 4
+  },
+  "R2_legacy_hardcoded|legacy if/else": {
+   "alpha": 0.1,
+   "n_windows": 1183,
+   "n_accepted": 1180,
+   "n_abstained": 3,
+   "coverage_accepted_fraction": 0.997464,
+   "mae_bpm": 20.486529,
+   "rmse_bpm": 25.665658,
+   "median_abs_error_bpm": 18.004163,
+   "p90_abs_error_bpm": 40.964627,
+   "mean_bias_bpm": 5.065982,
+   "mean_interval_width_bpm": null,
+   "mean_interval_width_accepted_bpm": null,
+   "empirical_coverage_of_nominal_interval": null,
+   "material_error_rate": 0.598305,
+   "decision_flip_rate": 0.417797,
+   "true_alarms_held": 0,
+   "true_alarms_held_rate": 0.0,
+   "mae_participant_macro_bpm": 18.554598,
+   "mae_ci_low_bpm": 10.942398,
+   "mae_ci_high_bpm": 26.044566,
+   "mae_n_participants": 4
+  },
+  "R3_homoscedastic_conformal|straddle": {
+   "alpha": 0.1,
+   "n_windows": 1183,
+   "n_accepted": 8,
+   "n_abstained": 1175,
+   "coverage_accepted_fraction": 0.006762,
+   "mae_bpm": 63.973324,
+   "rmse_bpm": 64.02271,
+   "median_abs_error_bpm": 64.103526,
+   "p90_abs_error_bpm": 67.157548,
+   "mean_bias_bpm": -63.973324,
+   "mean_interval_width_bpm": 106.01431,
+   "mean_interval_width_accepted_bpm": 106.01431,
+   "empirical_coverage_of_nominal_interval": 0.951817,
+   "material_error_rate": 1.0,
+   "decision_flip_rate": 1.0,
+   "true_alarms_held": 359,
+   "true_alarms_held_rate": 0.303466,
+   "mae_participant_macro_bpm": 63.973324,
+   "mae_ci_low_bpm": 63.973324,
+   "mae_ci_high_bpm": 63.973324,
+   "mae_n_participants": 1
+  },
+  "R4_adaptive_conformal|straddle": {
+   "alpha": 0.1,
+   "n_windows": 1183,
+   "n_accepted": 126,
+   "n_abstained": 1057,
+   "coverage_accepted_fraction": 0.106509,
+   "mae_bpm": 36.538821,
+   "rmse_bpm": 44.229415,
+   "median_abs_error_bpm": 37.517432,
+   "p90_abs_error_bpm": 69.921304,
+   "mean_bias_bpm": 5.144562,
+   "mean_interval_width_bpm": 75.455365,
+   "mean_interval_width_accepted_bpm": 37.473453,
+   "empirical_coverage_of_nominal_interval": 0.809806,
+   "material_error_rate": 0.674603,
+   "decision_flip_rate": 0.571429,
+   "true_alarms_held": 331,
+   "true_alarms_held_rate": 0.279797,
+   "mae_participant_macro_bpm": 36.004344,
+   "mae_ci_low_bpm": 22.570244,
+   "mae_ci_high_bpm": 49.438444,
+   "mae_n_participants": 4
+  },
+  "R3_homoscedastic_conformal|width": {
+   "alpha": 0.1,
+   "n_windows": 1183,
+   "n_accepted": 1183,
+   "n_abstained": 0,
+   "coverage_accepted_fraction": 1.0,
+   "mae_bpm": 20.447685,
+   "rmse_bpm": 25.634506,
+   "median_abs_error_bpm": 17.93603,
+   "p90_abs_error_bpm": 40.90683,
+   "mean_bias_bpm": 5.040026,
+   "mean_interval_width_bpm": 106.01431,
+   "mean_interval_width_accepted_bpm": 106.01431,
+   "empirical_coverage_of_nominal_interval": 0.951817,
+   "material_error_rate": 0.596788,
+   "decision_flip_rate": 0.416737,
+   "true_alarms_held": 0,
+   "true_alarms_held_rate": 0.0,
+   "mae_participant_macro_bpm": 18.547856,
+   "mae_ci_low_bpm": 10.92217,
+   "mae_ci_high_bpm": 26.044566,
+   "mae_n_participants": 4
+  },
+  "R4_adaptive_conformal|width": {
+   "alpha": 0.1,
+   "n_windows": 1183,
+   "n_accepted": 978,
+   "n_abstained": 205,
+   "coverage_accepted_fraction": 0.826712,
+   "mae_bpm": 19.948234,
+   "rmse_bpm": 25.530829,
+   "median_abs_error_bpm": 16.817289,
+   "p90_abs_error_bpm": 40.238819,
+   "mean_bias_bpm": 6.960928,
+   "mean_interval_width_bpm": 75.455365,
+   "mean_interval_width_accepted_bpm": 60.646283,
+   "empirical_coverage_of_nominal_interval": 0.809806,
+   "material_error_rate": 0.559305,
+   "decision_flip_rate": 0.406953,
+   "true_alarms_held": 110,
+   "true_alarms_held_rate": 0.092984,
+   "mae_participant_macro_bpm": 19.021139,
+   "mae_ci_low_bpm": 10.962199,
+   "mae_ci_high_bpm": 27.018315,
+   "mae_n_participants": 4
+  }
+ },
+ "environment": {
+  "python": "3.11.2",
+  "numpy": "2.4.6",
+  "scipy": "1.17.1",
+  "platform": "Linux-6.1.158+-x86_64-with-glibc2.36",
+  "matplotlib": "3.11.2"
+ },
+ "reproduce": "python experiments/conformal/run_ablation.py && python experiments/conformal/verify_ablation.py",
+ "not_claimed": [
+  "no astronaut, spaceflight or clinical validation",
+  "no HR algorithm improvement is claimed or measured here: the gate changes what is asserted, not what is estimated",
+  "no coverage guarantee for the workstation demo path in api/workstation.py, which still runs on simulated residuals",
+  "no neural predictor, no MC-dropout sigma_epistemic, no conformal p-value for organ risk",
+  "no claim that a 90 % conformal interval supports a heart-rate threshold alarm: the measured result is the opposite at n = 8, and the alpha sweep in results/hyperion_alpha_sweep.csv is where the trade-off is quantified"
+ ],
+ "disclosure": [
+  "Design provenance: the audit that motivated this protocol (2026-12-01) included exploratory slicing of the calibration cohort, so the choice of the interference-band index and the sigma_hat feature list was informed by measurement on D_cal. No selection was made using D_test accepted error.",
+  "The single illustrative tau_operating_bpm = 110 was picked after an exploratory pass that also looked at D_test curves; that is a real researcher-degrees-of-freedom exposure. Mitigation: the complete tau sweep from 40 to 200 bpm and the area under the risk-coverage curve are reported as the primary quantitative result, and neither depends on 110.",
+  "The 4-subject test fold is small. Everything here is a methods measurement on recorded non-astronaut exercise data; no coverage claim transfers to crew, to another dataset, or to a device.",
+  "Split-conformal validity assumes exchangeability between D_cal and D_test. Held-out subjects are the opposite of exchangeable with the calibration subjects here (per-participant offsets of up to 76 bpm), so the empirical coverage number is itself a result under test, and the reported 90 % nominal interval must be read next to it."
+ ],
+ "run_utc": "2026-12-01T04:38:48+00:00"
+}

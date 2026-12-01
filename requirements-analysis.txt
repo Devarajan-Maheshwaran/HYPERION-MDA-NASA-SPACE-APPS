@@ -1,0 +1,8 @@
+# Analysis extra: re-running the measurement studies and redrawing the README figures.
+#   python -m venv .venv && .venv/bin/pip install -r requirements-api.txt -r requirements-analysis.txt
+# The pinned versions are those the committed results/ and docs/assets/ artifacts were produced
+# with. experiments/conformal needs only numpy + the stdlib for the numbers themselves; matplotlib
+# and Pillow are for the figures, and verify_ablation.py deliberately needs neither (it is stdlib-only).
+# numpy/scipy/pytest versions follow requirements-api.txt; do not diverge between the two files.
+matplotlib==3.11.2
+Pillow==13.0.0
