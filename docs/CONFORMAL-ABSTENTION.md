@@ -1,7 +1,13 @@
-# Adaptive split-conformal abstention for a motion-corrupted heart-rate alarm
+# Calibrated abstention for a motion-corrupted heart-rate alarm: a post-hackathon audit
 
-Status: measured on repository data, reported with a negative result. Not a medical device, not a
-clinical alarm evaluation, no astronaut data. Every number below is written by
+**Status: exploratory scaffolding, not a validated method.** This document records a diagnostic performed
+after the NASA Space Apps submission, on the same 8 participants the prototype was built on. The split-conformal
+guarantee does not hold at this sample size -- at alpha = 0.10 it needs at least 9 exchangeable calibration
+units and has 4 subjects -- so nothing here should be read as a coverage claim, a clinical result, or a
+finished study. What it does record is where the prototype's error lives and why the obvious fix needs data
+the hackathon did not have. See section 8 for what would close the gap.
+
+Not a medical device, not a clinical alarm evaluation, no astronaut data. Every number below is written by
 `experiments/conformal/run_ablation.py` into `results/` and re-derived independently by
 `experiments/conformal/verify_ablation.py`; nothing here is typed by hand.
 
@@ -215,7 +221,31 @@ pre-declared α = 0.10. A gate that suppresses the alarm on 90 % of the windows 
 the alert line is not a safer alarm, it is a disabled one. This is the strongest argument in the repo
 for replacing threshold alarm logic with interval-valued logic, and against claiming any safety gain.
 
-## 8. Threats to validity
+## 8. What this cannot claim at n = 8, and what would fix it
+
+The sample-size argument is short enough to state exactly. Split conformal takes the `ceil((m+1)(1-alpha))`-th
+smallest score over `m` exchangeable calibration units, and the interval is finite only when that index is at
+most `m`. At alpha = 0.10 the requirement is `m >= 9`; this study calibrates on **4 subjects**. The bound is
+therefore not weak here, it is vacuous, and the number the code reports is a heuristic that happens to be
+finite rather than a distribution-free 90 % interval.
+
+The tempting rebuttal -- "but there are 2149 calibration windows" -- is the hypothesis this audit tested and
+rejected. Windows from one participant overlap by 6 s and share that participant's error offset, so they are
+not exchangeable units; the manifest records the consequence, with corr(sigma-hat, |e|) at 0.59 on calibration
+subjects and 0.034 on held-out ones.
+
+Closing the gap needs, concretely:
+
+* **more exchangeable units**, i.e. a subject-disjoint cohort well past nine participants;
+* **raw waveforms**, so the DSP stage can be re-run rather than only its derived windows (PPG-DaLiA and
+  TROIKA are the intended sources, being larger wearable-exercise corpora with reference heart rate);
+* **a motion-invariant uncertainty proxy learned across subjects**, which is a different modelling problem
+  from the per-subject scale fitted here.
+
+Until then this module is architectural scaffolding: the plumbing for replacing hardcoded `if`/`else` gates
+with interval-valued decisions, built so that the replacement can be evaluated properly when the data exists.
+
+## 9. Threats to validity
 
 * **One fixed split**, 4 versus 4 subjects. No cross-fitting, no variance over splits — the reported
   differences are not robust across resamples of *which subjects* are held out.
@@ -241,7 +271,7 @@ for replacing threshold alarm logic with interval-valued logic, and against clai
   the accepted-set version is what a fixed τ acts on and the all-windows version is what a reader
   checking "how wide is a 90 % interval" wants.
 
-## 9. Reproduce
+## 10. Reproduce
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-api.txt -r requirements-analysis.txt
@@ -261,7 +291,7 @@ rows alone, and cross-checks two numbers against the independently verified `exp
 (the A1 participant-macro MAE over all windows, and over the windows the shipped `RECORDED_RR_SCREEN`
 branch passes — the latter is what proves row R2 is the repository's own gate and not an invented one).
 
-## 10. What changed in the runtime
+## 11. What changed in the runtime
 
 `api/conformal.py` gained `split_conformal_interval`, `normalised_scores`, `decision_state` and
 `width_state` so that the study and the product share one definition of the gate; `split_conformal_quantile`

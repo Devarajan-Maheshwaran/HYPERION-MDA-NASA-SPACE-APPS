@@ -528,7 +528,7 @@ def test_doc_tables_match_the_generated_tables():
     generated = {name: fn() for name, fn in mod.TABLES.items()}
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     doc = (ROOT / "docs" / "CONFORMAL-ABSTENTION.md").read_text(encoding="utf-8")
-    assert mod.extract(readme, "ablation") == generated["ablation"].strip()
+    assert mod.extract(readme, "strata-compact") == generated["strata-compact"].strip()
     assert mod.extract(doc, "alpha-sweep") == generated["alpha-sweep"].strip()
     # The README is an executive summary and deliberately carries only the ablation table; the strata
     # and alpha-sweep tables live in the study doc. check() above already guarantees that every block
@@ -536,7 +536,8 @@ def test_doc_tables_match_the_generated_tables():
     # still expose every table somewhere -- nothing is dropped from the repository, only moved.
     for name in ("strata", "regime-r4"):
         assert mod.extract(doc, name) == generated[name].strip(), name
-    assert mod.extract(readme, "regime-r4") is None, "README should not carry the per-regime table"
+    for big in ("strata", "regime-r4", "ablation"):
+        assert mod.extract(readme, big) is None, f"README should not carry the full '{big}' table"
     # every figure quoted in the ablation table must appear in the README too, or the prose and the
     # table are describing different runs
     for cell in generated["ablation"].split("\n"):
