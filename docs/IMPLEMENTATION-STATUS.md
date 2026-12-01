@@ -97,5 +97,10 @@ artifact was modified.
   and cross-checks two aggregates against `experiments/m6/outputs/` (565 checks). 353 Python tests pass,
   49 skip, 207 subtests pass (`scripts/report_counts.py`: 27 new pytest functions in
   `experiments/conformal/tests/`, 37 cases once parametrisation is expanded); `experiments/m6/verify_m6.py` still reports 1187 checks, 0 failed.
+- **Runtime re-verified after the change.** Because `api/conformal.py` is imported by the workstation, the
+  live path was exercised too, not only the unit suites: `backend_api.py` (which rebuilds the SPA with
+  `npm ci && npm run build`, `tsc --noEmit` clean), then `scripts/smoke_workstation.py --base
+  http://127.0.0.1:8000` → 58 passed, 0 failed, and `(cd web && npm run test)` → 48 passed in 10 files.
+  Additive-only scope held: no shipped gate constant, metric function, model or committed artifact changed.
 - **Documentation defect fixed.** The root README called the 23.67 bpm figure "ridge". It is A1, the frozen
   M5 peak-interval DSP (`m6-lopo-config.json`, `type: m5_dsp_hr_frozen`); the ridge models are A3–A5.

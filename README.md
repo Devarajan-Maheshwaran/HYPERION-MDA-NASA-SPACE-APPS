@@ -269,20 +269,23 @@ collected in `tests/`, 28 in `experiments/m6/tests/`, 152 pytest functions in `t
 `experiments/conformal/tests/` (parametrisation raises the conformal run to 37 cases).
 
 ```bash
-# workstation: API and built UI on one port
+# workstation: API and built UI on one port (backend_api.py runs npm ci + build if web/dist is absent)
 cd web && npm ci && npm run build && cd ..
 HOST=127.0.0.1 .venv/bin/python backend_api.py      # http://127.0.0.1:8000
 .venv/bin/python experiments/conformal/make_figures.py   # redraw docs/assets figures from results/
 ```
+
+With the server up, the end-to-end HTTP checks and the SPA suite were re-run here as well, not just
+recorded: `python scripts/smoke_workstation.py --base http://127.0.0.1:8000` → **58 passed, 0 failed**;
+`(cd web && npm run test)` → **48 passed in 10 files** (jsdom; `tsc --noEmit` clean as part of the build).
 
 `run_ablation.py --check` recomputes every cell of `results/hyperion_ablation_metrics.csv` and
 `results/hyperion_strata_metrics.csv` and fails unless the committed file is reproduced; `verify_ablation.py`
 re-derives the same cells from the per-window audit trail with the standard library only (no NumPy),
 re-computes q̂ from the calibration rows alone, and cross-checks two aggregates against the independently
 verified `experiments/m6/outputs/`. A CSV copied out of the paper is therefore not trusted — it is recomputed
-twice, by two different code paths. Frontend tests: `(cd web && npm run test)`, recorded as 48 passed in
-10 files in [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md); no real-browser E2E run was
-available in this environment.
+twice, by two different code paths. The frontend suite was re-run here as well (48 passed in 10 files under
+jsdom); there is still no real-browser E2E coverage, which is a stated gap rather than a verified claim.
 
 ---
 
