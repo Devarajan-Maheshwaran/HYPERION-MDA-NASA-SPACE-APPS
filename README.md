@@ -8,219 +8,161 @@
   <img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="MIT licence">
 </p>
 
-**HYPERION-MDA** is our entry for the **2026 NASA Space Apps Challenge**, written for the challenge
-*"Create Health Monitoring Software for Astronauts on Space Missions."*
+Our entry for the **2026 NASA Space Apps Challenge**, written for the challenge *"Create Health Monitoring
+Software for Astronauts on Space Missions."*
 
-We built a self-contained console that a crew member can use to review a health concern when the flight
-surgeon is tens of light-minutes away: the readings, where each reading came from, whether a reading can be
-trusted, the exams and notes, and a structured handoff back to Earth — on one machine, with no network.
+A self-contained console a crew member can use to review a health concern when the flight surgeon is tens of
+light-minutes away: the readings, where each came from, whether it can be trusted, the exams, and a structured
+handoff to Earth — one machine, no network.
 
 > **Hackathon prototype, not a medical device.** No clinical validation, no flight readiness, no NASA
-> endorsement. Readings, alerts and workflow suggestions are demonstrations, not medical advice.
-
-Built for NASA Space Apps Challenge 2026; this repository contains the current prototype and subsequent
-improvements.
+> endorsement. Readings, alerts and suggestions are demonstrations, not medical advice.
 
 ---
 
-## The problem we chose to explore
+## The problem
 
-The challenge brief names the hazards — space radiation, isolation and confinement, distance from Earth,
-altered gravity, and a hostile closed environment — and then makes a point that shaped everything we built:
-*"On long missions, astronauts carry much of the responsibility for spotting these changes in themselves."*
+On a Mars transit a signal takes minutes each way, and a blackout can cut the link entirely. "Call the flight
+surgeon" is not an available action, so a crew member has to reach a defensible decision locally and explain it
+afterwards — and on long missions, much of the responsibility for spotting a change falls on the astronaut.
 
-Distance is the hard constraint. On a Mars transit a signal takes minutes each way, and a blackout can cut
-the link entirely, so "call the flight surgeon" is not an available action. A crew member has to be able to
-reach a defensible decision locally, and explain that decision afterwards.
-
-We kept coming back to one question: **what would you actually want on the screen if you were the one feeling
-unwell, 20 minutes from help?** Not a number with a red dot. Something that tells you what was measured, how
-much to trust it, what else could explain it, what to do next, and who will see it.
-
-That question became the design brief for the workstation.
+That set the design brief: not a number with a red dot, but something that says what was measured, how much to
+trust it, what else could explain it, what to do next, and who will see it.
 
 ---
 
-## The core idea: the software should check the reading, not just the person
+## The idea: check the reading, not just the person
 
-Most health dashboards fire when a vital crosses a line. That fails badly in spaceflight, for three reasons
-that are specific to the environment rather than to the medicine:
+Most health dashboards fire when a vital crosses a line. In spaceflight that fails for three reasons specific
+to the environment rather than to the medicine.
 
-| Spaceflight reality | Why a naive threshold fails | What we built instead |
+| Reality | Why a threshold fails | What we do instead |
 | :--- | :--- | :--- |
-| Crew exercise intensely — around two hours a day on the ergometer | A heart rate of 150 bpm during exercise is normal, but a threshold rule calls it cardiac risk | **Gate 2** models the expected exercise response and blocks the alarm when effort explains the rate |
-| Motion corrupts wrist optical sensors | A corrupted window produces garbage that looks like a physiological event | **Gate 1** judges window quality against that person's calibrated envelope before any rate is believed |
-| Manual exams age, and the link drops | A stale eye scan can be days old while the wearable streams every second | **Gate 3** holds escalation when evidence is stale and asks for the fastest crew check instead |
+| Crew exercise hard — around two hours a day | 150 bpm on the ergometer is normal; a threshold calls it cardiac risk | **Gate 2** models the expected exercise response and blocks the alarm when effort explains the rate |
+| Motion corrupts wrist optical sensors | A corrupted window looks like a physiological event | **Gate 1** judges window quality against that person's calibrated envelope before any rate is believed |
+| Manual exams age; the link drops | A stale eye scan can be days old while the wearable streams | **Gate 3** holds escalation when evidence is stale and asks for the fastest crew check instead |
 
-So the decision path is a **three-stage deterministic gate**, and the important part is what it refuses to do.
-An uncalibrated sensor returns `UNKNOWN`, never `PASS`. A non-rate finding — an irregular rhythm, a
-temperature, a radiation flag — is **never** suppressed by the exercise filter, because movement does not
-explain those. A 180 bpm hard ceiling is **never** suppressed by anything.
+The decision path is a three-stage deterministic gate, and the important part is what it refuses to do. An
+uncalibrated sensor returns `UNKNOWN`, never `PASS`. A non-rate finding — an irregular rhythm, a temperature, a
+radiation flag — is never suppressed, because movement does not explain those. A 180 bpm ceiling is never
+suppressed by anything.
 
-Every verdict is a pure function of the frame, that person's calibration, and a suppression clock. There is
-no neural network and no language model anywhere in the decision path, which means the truth table is
-testable and the same input always produces the same output — a property that matters when you are the one
-being told to stay calm.
+Every verdict is a pure function of the frame, that person's calibration, and a hold clock. No neural network,
+no language model, so the truth table is testable and the same input always gives the same output.
 
 ---
 
-## How the gates actually work
+## Architecture
 
-**Gate 1 — is the window trustworthy?** Two window statistics are compared against envelope limits derived
-from that person's own resting calibration:
+![Workflow: a labelled source passes three gates, is routed through the S0-S4 lifecycle, handed off as an SBAR packet, and recorded in SQLite with a hash-chained audit log](docs/assets/hyperion-workflow.svg)
+
+One local process serves a React interface, a JSON API and a server-sent event stream. A *case* is one crew
+member's episode: telemetry, exams, calibration, lifecycle stage, outbox packets, audit entries.
+
+| Layer | Modules | Responsibility |
+| :--- | :--- | :--- |
+| Input | `scenarios.py`, `replay.py`, `wearable.py` | Produce a `Frame`: hr, activity, signal quality, non-rate flags |
+| Trust | `gates.py`, `context.py` | Judge the window, the rate, the evidence age |
+| Clinical demo | `organs.py`, `actions.py` | Declared demo thresholds on manual exam results |
+| Workflow | `workflow.py` | Map gates + organs onto one of six lifecycle stages |
+| Delivery | `outbox.py`, `audit.py`, `persistence.py` | Queue, release, acknowledge, record |
+
+The seams run one way. `gates.py` knows nothing of `workflow.py`; `workflow.py` consumes a gate *result*, never
+the gate. That is why the truth table is testable with a hand-built input and no running app — and why a sensor
+fault can poison one verdict without skipping a stage.
+
+One tick is the system in miniature:
+
+```text
+clock (1 Hz) or Step +10 s
+  └─ frame_at(scenario, t)          append Frame, broadcast over SSE
+  └─ gates.evaluate(frame, cal)     three verdicts, pure function
+  └─ organ_readings(...)            stale input becomes UNKNOWN
+  └─ workflow.apply(...)            at most one transition, audited
+  └─ if S4: enqueue SBAR packet     → outbox.advance() every tick
+```
+
+State lives in SQLite with WAL, isolated by `case_id`; the audit chain is app-wide and append-only. The chain is
+deliberately not per-case — a per-case chain would make deleting one case look like a fresh valid history.
+
+`api/main.py` builds the app. A pure-ASGI middleware binds `x-case-id` to a context variable for the request, so
+the value reaches the threadpool worker that runs sync endpoints, and persists the case afterwards. A
+persistence failure is swallowed on purpose: storage must never mask an endpoint's own error.
+
+---
+
+## The three gates
+
+**Gate 1 — is the window trustworthy?** Two window statistics against limits from that person's own resting
+calibration:
 
 $$\kappa_{\text{lo}} \le \kappa \le \kappa_{\text{hi}} \;\wedge\; s \le s_{\text{hi}}$$
 
-where $\kappa$ is the fourth-moment kurtosis of the window and $s$ its maximum absolute first difference per
-second. There is deliberately **no default cutoff**: without a calibration the bounds are undefined and the
-gate returns `UNKNOWN` rather than inventing a threshold.
+$\kappa$ is the fourth-moment kurtosis, $s$ the max absolute first difference per second. There is no default
+cutoff: without a calibration the bounds are undefined and the gate returns `UNKNOWN` rather than inventing one.
 
-**Gate 2 — is the elevation explained by effort?** The expected rate is a saturating context model. Activity
-is normalised per person into dimensionless rest-scales, $a$, rather than raw acceleration units, so the same
-rule transfers between crew members of different fitness:
+**Gate 2 — is the elevation explained by effort?** A saturating context model over activity normalised per
+person into dimensionless rest-scales $a$, so one rule transfers across fitness:
 
-$$\hat{h}(a) = h_{\text{rest}} + R\left(1 - e^{-a/S}\right) + g\,(c - c_0)^{+}$$
+$$\hat{h}(a) = h_{\text{rest}} + R\left(1 - e^{-a/S}\right) + g\,(c - c_0)^{+}, \qquad r = h_{\text{obs}} - \hat{h}(a)$$
 
-$$r = h_{\text{obs}} - \hat{h}(a)$$
+with $R = 80$ bpm, $S = 6$ rest-scales, $g = 4$ bpm mmHg⁻¹ and $c_0 = 3$ mmHg. A rate is explained when
 
-with $R = 80$ bpm the demo reserve, $S = 6$ rest-scales the saturation scale, $g = 4$ bpm mmHg⁻¹ the cabin
-CO₂ drive and $c_0 = 3$ mmHg its baseline. Because $a$ enters through an exponential, the expectation
-saturates instead of growing without bound.
+$$a \ge 2 \;\wedge\; r < 2\,\hat{\sigma}_{\text{rest}}$$
 
-A rate is treated as *explained* by effort when both conditions hold:
+The test is one-sided: at or below the prediction is explained, well above it is not, however hard the
+exercise. Suppression is bounded by a 120 s hold and a latch that keeps it off until an explicit reset, so a
+sustained problem cannot turn green by waiting. Above both:
 
-$$a \ge a_{\min} \;\wedge\; r < k\,\hat{\sigma}_{\text{rest}}$$
+$$h_{\text{obs}} \ge 180\ \text{bpm} \;\Longrightarrow\; \text{never suppressed}$$
 
-with $a_{\min} = 2$ rest-scales and $k = 2$ personal scales. The test is deliberately **one-sided**: a rate at
-or below what the workload predicts is explained by it, but a rate well *above* the prediction is not,
-however hard the exercise. Suppression is bounded twice — a hold timeout $T_{\max} = 120$ s,
+![Gate 2 decision regions: a bounded lens where an alarm is held as explained by effort](docs/assets/gate2-regions.svg)
 
-$$t_{\text{held}} < T_{\max}$$
+*Every cell is the return value of `gate2_exercise()`. The blocking region is a bounded lens: it opens near five
+rest scales and closes near 151 bpm, so the 180 bpm ceiling sits outside it by construction.*
 
-and a latch that keeps suppression off until an explicit reset, so a sustained problem cannot turn itself
-green by waiting. A hard ceiling outranks both:
-
-$$h_{\text{obs}} \ge 180 \;\text{bpm} \;\Longrightarrow\; \text{never suppressed}$$
-
-Worked example from a live run: $h_{\text{rest}} = 68.41$ bpm and $a = 128.0$ give
-$\hat{h} = 148.41$ bpm; the observed $146.00$ bpm yields $r = -2.40$ bpm, so Gate 2 blocks and the case sits
-at `S1_EXERTION_COMPENSATED`.
-
-**Gate 3 — is the evidence current?** Freshness is an exponential decay of evidence age in hours,
+**Gate 3 — is the evidence current?** Freshness decays with evidence age in hours,
 
 $$\tau = e^{-\lambda \Delta t}, \qquad \lambda = 0.15\ \text{h}^{-1}$$
 
-Below $\tau < 0.5$, a would-be escalation is held and the crew is asked for the fastest available check
-instead. The hard ceiling overrides this hold.
+Below $\tau < 0.5$ — about 4.6 hours — a would-be escalation is held and the crew is asked for the fastest
+available check instead. The hard ceiling overrides this hold too.
 
-The gates map onto a six-state case lifecycle that the crew actually sees: `S0_NOMINAL`,
-`S1_EXERTION_COMPENSATED`, `S2_ACTIVE_SENSING_HOLD`, `S3_CREW_COUNTERMEASURE`, `S4_SURGEON_ESCALATED`,
-`S4_SURGEON_ACKNOWLEDGED`. Which findings route to an onboard countermeasure rather than straight to the
-surgeon is a **declared demo routing table**, not a clinical protocol.
+Worked example from a live run: $h_{\text{rest}} = 68.41$, $a = 128.0 \Rightarrow \hat{h} = 148.41$ bpm; observed
+$146.00$ gives $r = -2.40$, so Gate 2 blocks and the case sits at `S1_EXERTION_COMPENSATED`.
 
----
+The gates feed six states the crew sees: `S0_NOMINAL`, `S1_EXERTION_COMPENSATED`, `S2_ACTIVE_SENSING_HOLD`,
+`S3_CREW_COUNTERMEASURE`, `S4_SURGEON_ESCALATED`, `S4_SURGEON_ACKNOWLEDGED`. Which findings route onboard
+rather than to the surgeon is a declared demo routing table, not a clinical protocol.
 
-## Provenance: every value says where it came from
+![Decision cascade: nine ordered tests, each mapped to the lifecycle stage it decides](docs/assets/hyperion-decision-cascade.svg)
 
-The hardest discipline in a project like this is not mixing evidence you did not collect with evidence you
-did. Four lanes exist and never merge: **SIMULATED** (generated by a fixed formula), **INJECTED** (scripted
-findings), **RECORDED** (terrestrial sensor data) and **LAB DATA** (NASA laboratory measurements). A label
-travels with the value into the outbox summary and the audit trail, and a simulated value is never rendered as
-a measurement.
-
-| Source | What it really is | What it is not |
-| :--- | :--- | :--- |
-| Generated scenarios | Fixed-formula signals and scripted findings | Measurements from a person |
-| PhysioNet wrist PPG | Terrestrial exercise recordings, 8 participants, ODC-By 1.0 | Astronaut wearable data |
-| NASA OSDR **OSD-575** | Laboratory serum panels, 4 crew, 7 timepoints, imported as a static file | A continuous sensor stream |
-| NOAA GOES | Proton flux in pfu, space-weather context | An individual radiation dose |
-
-A provenance label tells you where a value came from. It does not establish that the estimate is accurate,
-and we have kept that distinction visible throughout.
+*The order is the safety property — a non-rate finding and an unknown signal both outrank the exercise filter.*
 
 ---
 
-## Handoff: making a decision that survives the trip home
+## The workstation
 
-An alert nobody can act on is not a decision. When a case escalates, the workstation assembles an **SBAR**
-packet — Situation, Background, Assessment, Recommendation — where the recommendation restates only the
-allow-listed actions the gate already produced. No treatment text is generated.
+The same scenario at its two extremes, captured from the running application.
 
-The outbox is a **store-and-forward** queue with four observable states:
+![Workstation at S1: 148 bpm during exercise, Gate 2 blocking the alarm](docs/assets/workstation-exercise-blocked.png)
 
-$$\texttt{QUEUED\_BLACKOUT} \xrightarrow{\text{link restored}} \texttt{IN\_TRANSIT}
-\xrightarrow{\;\Delta t \ge d\;} \texttt{DELIVERED} \xrightarrow{\text{surgeon ack}} \texttt{ACKNOWLEDGED}$$
+*148 bpm while moving: Gate 2 blocks the alarm as exercise-explained, so the case sits at
+`S1_EXERTION_COMPENSATED` rather than raising a cardiac alert.*
 
-The release time for a packet is set when the link returns,
+![Workstation at S4: 187 bpm, above the hard ceiling, escalated to the flight surgeon](docs/assets/workstation-hard-ceiling.png)
 
-$$t_{\text{release}} = t_{\text{queued}} + d_h$$
+*187 bpm: above the ceiling, nothing suppresses it, and the case escalates to `S4_SURGEON_ESCALATED`.*
 
-where $d_h$ is the habitat-dependent delay — station 0.2 s, lunar 1.3 s, transit 12 s, rover 5 s as
-wall-clock demo timers, standing in for real light times that are shown alongside but never claimed to be
-simulated accurately. A blackout returns packets to the queue instead of dropping them, which is the whole
-point: the message survives the link being gone.
-
-Only a `flight-surgeon` role can acknowledge, and acknowledgement returns a SHA-256 receipt. Every workflow
-event is appended to a **hash chain**, where each entry commits to its predecessor:
-
-$$H_n = \mathrm{SHA256}\big(\,n \;\Vert\; t_n \;\Vert\; \text{event}_n \;\Vert\; \text{detail}_n
-\;\Vert\; H_{n-1}\big), \qquad H_0 = \mathbf{0}$$
-
-A verification endpoint recomputes every link from $H_0$ and reports the first index at which the recomputed
-digest or the sequence number disagrees. That gives tamper *evidence* under stated assumptions: it detects
-edits, reordering and truncation of the stored chain, but it is not tamper-proof and there is no blockchain
-involved.
-
----
-
-## What you can explore
-
-| Part | What it does |
-| :--- | :--- |
-| **Mission clock** | Backend-owned 1 Hz clock, streamed to the browser over server-sent events. `Step +10 s` advances exactly ten mission seconds. |
-| **Body map** | Six organ systems, clickable and keyboard-operable, each showing status plus the demo rule that produced it. Colour is never the only channel — the node carries its label and status as text. |
-| **Three-gate strip** | Per-gate verdicts with the evidence behind each one. |
-| **Lifecycle banner** | The current S0–S4 state with its reason and the last transitions. |
-| **Crew instruments** | A psychomotor vigilance timer (PVT, reaction-time lapses), a guided eye ultrasound caliper (ONSD, for SANS risk), and a keyboard vitals logger. |
-| **Scenario controls** | Five scenarios wired to the lifecycle: Nominal Rest, Exercise Bout Blocks False Alarm, High CO₂ + SANS Eye Risk, Blood Sugar & Sleep Drift, Solar Radiation Spike — plus recorded-data replay. |
-| **Comms outbox** | SBAR drawer, delivery state, blackout toggle, role-gated acknowledgement with receipt. |
-| **Provenance panel** | OSD-575 laboratory drawer, replay lane and GOES flux, each labelled. |
-| **Audit trail** | Hash-chained event log with chain verification. |
-
-The organ panels use package-declared demo thresholds (ONSD ≥ 5.8 mm, resting BP ≥ 140/90 mmHg,
-temperature ≥ 38 °C, fasting glucose ≥ 126 mg/dL, sleep < 4.5 h, PVT > 350 ms). They are demonstration rules,
-clearly labelled as such, not validated organ-risk predictions.
-
----
-
-## How it fits together
-
-![Workflow diagram: a labelled source passes three gates, is routed through the S0-S4 lifecycle, handed off as an SBAR packet, and recorded in local SQLite state and a hash-chained audit log](docs/assets/hyperion-workflow.svg)
-
-*One reading's path through the prototype. Every stage name, gate verdict and storage claim in this diagram
-was checked against the implementation in `api/`.*
-
-A FastAPI backend serves the built React + TypeScript frontend and the API from one local process, so the
-whole workstation is a single command on a single machine. State lives in SQLite; the audit chain, manual
-exams, workflow transitions and outbox packets all persist across restarts, and a case reset preserves the
-chain.
-
-| Layer | Technology |
-| :--- | :--- |
-| Interface | React 18 + TypeScript, Tailwind, server-sent events |
-| API | FastAPI + Pydantic, one process, stateless request handling |
-| Decision path | Plain Python — deterministic, unit-tested, no ML in the loop |
-| Persistence | SQLite with WAL, plus an append-only SHA-256 audit chain |
-| Evaluation | NumPy / SciPy offline studies, kept separate from the shipped app |
-
-For detail: [architecture](docs/ARCHITECTURE.md) · [API contract](docs/API-CONTRACT.md) · [implementation
-status](docs/IMPLEMENTATION-STATUS.md).
+Panels: mission clock (`Step +10 s` moves exactly ten mission seconds), body map, three-gate strip with the
+evidence behind each verdict, lifecycle banner, crew instruments (PVT reaction timer, guided ONSD caliper,
+vitals logger), five wired scenarios, SBAR outbox, provenance panel and audit trail.
 
 ---
 
 ## Run it
 
-**Prerequisites:** Python 3.10+ and Node.js 22+ with npm.
+Python 3.10+ and Node.js 22+ with npm.
 
 ```bash
 git clone https://github.com/Devarajan-Maheshwaran/HYPERION-MDA-NASA-SPACE-APPS.git
@@ -228,104 +170,74 @@ cd HYPERION-MDA-NASA-SPACE-APPS
 bash run_workstation.sh
 ```
 
-The bootstrap creates a virtual environment, installs the API dependencies, then runs `npm ci` and builds the
-frontend. That first setup needs network access. Open <http://localhost:8000>.
+The bootstrap builds a virtualenv and the frontend, which needs network once. Open <http://localhost:8000>.
+Afterwards `bash run_workstation.sh --offline` reuses what is on disk and refuses to start if anything is
+missing rather than downloading silently. `PORT=9000` changes the port.
 
-Afterwards, reuse what is on disk with no package downloads:
-
-```bash
-bash run_workstation.sh --offline
-```
-
-`--offline` reuses the existing environment and built frontend, and refuses to start if either is missing
-rather than silently downloading. Use `PORT=9000` for a different port.
-
-### A five-minute tour
-
-1. Open the workstation; note the **SIMULATED** provenance label on the default case.
-2. Watch the clock advance. `Step +10 s` moves it exactly ten mission seconds.
-3. Choose **Exercise Bout Blocks False Alarm**. Heart rate climbs toward ~146 bpm while movement is high.
-   Gate 2 blocks the rate alarm and shows the residual reasoning — the case sits at
-   `S1_EXERTION_COMPENSATED`, not a cardiac alert.
-4. Choose **High CO₂ + SANS Eye Risk**. The eye scan is stale, so Gate 3 holds escalation and requests the
-   guided ONSD exam instead of raising an alarm.
-5. Escalate a concern, open the **SBAR** drawer, then toggle **Rover blackout** and watch the packet sit
-   queued rather than vanish.
-6. Tick **Act as flight surgeon** in the outbox panel and acknowledge. The API only lets that role close a
-   packet; the switch is visible rather than hidden. A SHA-256 receipt comes back.
-7. Open the audit trail and verify the chain.
-
-Detailed controls, alternate launch methods and Docker: [workstation runbook](docs/WORKSTATION-RUNBOOK.md).
+**Try this:** pick *Exercise Bout Blocks False Alarm* and step forward until heart rate passes 140. Gate 2
+blocks with "rate explained by this person's activity scale" and the case sits at `S1`. Then pick *Above the
+hard ceiling*: 187 bpm, no suppression, straight to `S4` with an SBAR packet in the outbox.
 
 ---
 
-## Visual walkthrough
+## Provenance
 
-### The replay view
+The hardest discipline is not mixing evidence you did not collect with evidence you did. Four lanes exist and
+never merge, and a label travels with the value into the outbox and the audit trail.
 
-![Offline replay of recorded windows through an experimental alert gate](docs/assets/conformal_trace_demo.gif)
+| Source | What it is | What it is not |
+| :--- | :--- | :--- |
+| Generated scenarios | Fixed-formula signals, scripted findings | Measurements from a person |
+| PhysioNet wrist PPG | Terrestrial exercise recordings, 8 participants, ODC-By 1.0 | Astronaut wearable data |
+| NASA OSDR **OSD-575** | Lab serum panels, 4 crew, 7 timepoints, static file | A continuous sensor stream |
+| NOAA GOES | Proton flux in pfu, space-weather context | An individual radiation dose |
 
-An offline replay visualization, generated by a script from recorded data — not a live session and not a
-capture of the workstation UI. It steps through windows of one terrestrial exercise recording with a gate
-evaluating each window, showing where the gate holds an alert rather than acting on it.
+![Provenance lanes: four lanes of 49 registered channels converging on one registry](docs/assets/provenance-lanes.svg)
 
-### The desktop data view
+*Counts read from `signal_registry.CHANNELS`. Each channel carries exactly one status; 22 are declared
+unavailable on purpose, because a gap in the registry stays visible rather than being filled.*
 
-![Desktop view of verified OSD-575 laboratory data](docs/assets/osd575-verified-desktop.png)
-
-The Tkinter desktop application used to inspect the OSD-575 laboratory import: the verified load, the row
-table, per-analyte charting and channel panels. Both interfaces are present in the repository. Import and
-display rules are described in [the OSD-575 notes](docs/OSDR-OSD575-DATA.md).
+A provenance label says where a value came from. It does not establish that the estimate is accurate.
 
 ---
 
-## Scope and limits
+## Handoff
 
-This is a hackathon prototype. What that means in practice:
+An alert nobody can act on is not a decision. An escalation assembles an SBAR packet — Situation, Background,
+Assessment, Recommendation — whose recommendation restates only allow-listed actions the gate already produced.
+No treatment text is generated.
 
-- The thresholds, decay constants and workflow rules are **demo choices**, tuned to make behaviour observable
-  during a demonstration, not approved clinical protocols.
-- The alert checks and the nominal display depend on demo calibration data. A missing or unusable reading is
-  shown as unknown rather than as a healthy result.
-- The recorded exercise data is terrestrial, from eight participants, and is not astronaut data.
+The outbox is store-and-forward: `QUEUED_BLACKOUT → IN_TRANSIT → DELIVERED → ACKNOWLEDGED`, with a blackout
+returning packets to the queue instead of dropping them. Only a `flight-surgeon` role can acknowledge, and the
+receipt is a SHA-256 hash. Every workflow event appends to a hash chain where each entry commits to its
+predecessor, $H_n = \mathrm{SHA256}(n \Vert t_n \Vert \text{event}_n \Vert \text{detail}_n \Vert H_{n-1})$ from
+$H_0 = \mathbf{0}$. Verification recomputes every link and reports the first index that disagrees — tamper
+evidence, not tamper-proof storage, and no blockchain.
+
+---
+
+## Limits
+
+- Thresholds, decay constants and routing are demo choices tuned to make behaviour observable, not clinical
+  protocols. A missing or unusable reading is shown as unknown, never as healthy.
+- The recorded data is terrestrial, from eight participants, and is not astronaut data.
 - Recorded wrist-PPG estimates can be unreliable during exercise; the replay demonstrates software behavior,
   not medical accuracy.
-- The organ panels are demonstration rule tables, and the SBAR recommendation restates allow-listed actions.
-  No treatment advice is generated.
-- The outbox and acknowledgement receipt are a local demonstration of message flow. No operational medical
-  service is connected.
-- The audit chain gives tamper evidence under its stated assumptions, not tamper-proof storage.
-- Role selection is a demo switch, not an access-control boundary. The workstation is meant to be run locally.
+- The organ panels are demo rule tables; the SBAR recommendation restates allow-listed actions.
+- The outbox is a local demonstration. No operational medical service is connected.
+- The audit chain gives tamper evidence under stated assumptions, not tamper-proof storage.
+- Role selection is a demo switch, not an access-control boundary.
 
-What we would build next: current workstation screenshots, a guided scenario tour, and wider testing with
-real input devices.
+Not built, with the status the code reports: neural risk heads and MC-dropout (`NOT_IMPLEMENTED`), real Flower
+federated learning and Opacus DP (toy FedAvg on generated 2-D points; the DP benchmark is a committed artifact
+read back by digest), WESAD (`NO-GO` — terms and checksums unverified), automated ultrasound diagnosis (the
+caliper measures a distance the crew member places). The Docker files are provided but were never built here.
 
-### Technical notes
+---
 
-The evaluation studies below are kept for transparency. They measure the recorded lane and an experimental
-calibration approach; they are not part of the shipped decision path.
+## Evaluation
 
-- [Experiment design and decision record](docs/EXPERIMENT-DESIGN.md) — what was measured, what was rejected,
-  and how to re-run it.
-- [Detailed evaluation of the recorded lane](docs/CONFORMAL-ABSTENTION.md) — per-slice numbers and the
-  small-sample limits of the calibration study.
-- [`results/`](results/) — committed per-window and per-slice artifacts.
-
-The measured error of the recorded lane, by motion regime, against a no-signal baseline. These are
-evaluation numbers for the follow-up study, not a claim about the workstation's alert logic.
-
-The headline metric is mean absolute error over a slice of windows,
-
-$$\mathrm{MAE} = \frac{1}{n}\sum_{i=1}^{n} \big\lvert y_i - \hat{y}_i \big\rvert$$
-
-and the abstention rule accepts a window only when its prediction interval clears the decision lines:
-
-$$\text{accept} \iff \big[\, \hat{y} - \hat{q}\hat{\sigma},\; \hat{y} + \hat{q}\hat{\sigma} \,\big]
-\cap \{\,115,\, 180\,\} = \varnothing$$
-
-where $\hat{q}$ is the finite-sample conformal quantile at level $1-\alpha$ and $\hat{\sigma}$ the scale
-model. The study found $\hat{q} = 4.012$ adaptive versus $4.964$ homoscedastic, and the adaptive gate still
-lost to the ungated baseline on AURC (22.208 versus 21.560) — so the shipped workstation does **not** use it.
+Kept for transparency; none of it is in the shipped decision path. The recorded lane, by motion regime:
 
 <!-- BEGIN strata-compact (generated by experiments/conformal/make_tables.py; do not edit) -->
 | Slice | Windows | Pipeline MAE (bpm) | No-signal baseline MAE (bpm) |
@@ -337,35 +249,35 @@ lost to the ungated baseline on AURC (22.208 versus 21.560) — so the shipped w
 <!-- END strata-compact -->
 
 Read that honestly: the pipeline's advantage over doing nothing disappears once motion dominates the window.
-That is exactly why the workstation holds and asks for a crew check instead of trusting a single rate.
+That is why the workstation holds and asks for a crew check instead of trusting one rate.
+
+The abstention study tested split-conformal gating, with mean absolute error
+$\mathrm{MAE} = \frac{1}{n}\sum_i \lvert y_i - \hat{y}_i \rvert$ over a slice, and a window accepted only when
+its interval clears the 115 and 180 bpm decision lines. The adaptive gate lost to the ungated baseline on AURC
+(22.208 vs 21.560) with $\hat{q} = 4.012$ versus $4.964$ homoscedastic — so the workstation does not use it.
+Details: [experiment design](docs/EXPERIMENT-DESIGN.md) · [full written-up results](docs/CONFORMAL-ABSTENTION.md)
+· [`results/`](results/).
 
 ---
 
-## Repository guide
+## Repository
 
 | Path | Contents |
 | :--- | :--- |
 | `api/` | Workstation API: gates, lanes, workflow, outbox, persistence, audit |
 | `web/` | React + TypeScript interface |
-| `src/hyperion_mda/` | Data adapters, signal processing, provenance registry, desktop application |
-| `tests/`, `tests_api/` | Software checks and fixtures |
+| `src/hyperion_mda/` | Data adapters, signal processing, provenance registry, desktop app |
 | `experiments/`, `results/` | Evaluation code and derived artifacts |
-| `docs/` | [Runbook](docs/WORKSTATION-RUNBOOK.md) · [architecture](docs/ARCHITECTURE.md) · [API contract](docs/API-CONTRACT.md) · [data inventory](docs/DATA-SOURCE-INVENTORY.md) · [safety issues](docs/SAFETY_ISSUES.md) · [implementation status](docs/IMPLEMENTATION-STATUS.md) |
+| `docs/` | [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API-CONTRACT.md) · [runbook](docs/WORKSTATION-RUNBOOK.md) · [data inventory](docs/DATA-SOURCE-INVENTORY.md) · [implementation status](docs/IMPLEMENTATION-STATUS.md) |
 
-Run the checks with `pytest` and `cd web && npm test`; `python scripts/report_counts.py` recomputes the
-channel and test counts quoted in the docs.
+`pytest` runs the checks, `cd web && npm test` the frontend, and `python scripts/report_counts.py` recomputes the
+channel and test counts quoted in the docs. The figures above are generated from the code by
+`scripts/make_gate_figures.py` and `scripts/make_lane_figure.py`, so they cannot drift from the constants.
 
----
-
-## Sources and licence
-
-Background reading that shaped the problem framing — none of these imply endorsement:
-[NASA Human Research Program hazards](https://www.nasa.gov/hrp/hazards/) ·
-[PhysioNet Wrist PPG During Exercise](https://physionet.org/content/wrist/1.0.0/) ·
+Background reading, none of which implies endorsement: [NASA HRP hazards](https://www.nasa.gov/hrp/hazards/) ·
+[PhysioNet Wrist PPG](https://physionet.org/content/wrist/1.0.0/) ·
 [NASA OSDR OSD-575](https://osdr.nasa.gov/osdr/data/osd/meta/575) ·
-[NOAA SWPC](https://www.swpc.noaa.gov/). More in the [research bibliography](docs/RESEARCH-BIBLIOGRAPHY.md)
-and the [data-source inventory](docs/DATA-SOURCE-INVENTORY.md).
+[NOAA SWPC](https://www.swpc.noaa.gov/).
 
-Project source is under the [MIT licence](LICENSE). Third-party datasets and dependencies keep their own
-terms. The OSD-575 study metadata states no redistribution licence, so its raw CSV is fetched on demand rather
-than bundled — only a provenance record (URL, size, SHA-256) is tracked.
+MIT licensed. Third-party datasets keep their own terms — OSD-575 states no redistribution licence, so its raw
+CSV is fetched on demand and only a provenance record (URL, size, SHA-256) is tracked.

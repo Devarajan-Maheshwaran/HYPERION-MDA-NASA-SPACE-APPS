@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 700" width="980" height="700"
+     role="img" aria-labelledby="pt pd">
+  <title id="pt">Provenance lanes</title>
+  <desc id="pd">Four data lanes of 49 registered channels. Each channel carries exactly one
+  status from the registry, and no lane's values are mixed with another's.</desc>
+  <style>
+    .hd   { font: 700 18px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#16232f; }
+    .sub  { font: 400 12.5px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#6b7c8f; }
+    .lane { font: 700 12px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; letter-spacing:.6px; }
+    .big  { font: 700 26px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    .small{ font: 400 11.2px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#5b6b7c; }
+    .mono { font: 500 10.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    .note { font: 400 11.5px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#4a5c6e; }
+    .rule { font: 700 12px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#16232f; }
+    .rule-inv { font: 700 12.5px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#f7f3e8; }
+    .small-inv{ font: 400 11px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#a8bccf; }
+    .body { font: 400 11.2px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#4a5c6e; }
+    .ft   { font: 400 10.5px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#8794a3; }
+  </style>
+  <rect width="980" height="700" fill="#ffffff"/>
+  <text class="hd" x="490.0" y="46" text-anchor="middle">Where every value comes from</text>
+  <text class="sub" x="490.0" y="70" text-anchor="middle">49 registered channels, each carrying exactly one of four statuses. The registration is value-free: it holds no readings.</text>
+
+  
+  <g>
+    <rect x="22" y="128" width="216" height="196" rx="9" fill="#e8f0fb" stroke="#a9c3e4"/>
+    <text x="38" y="158" class="lane" fill="#1d4d7a">LAB DATA</text>
+    <text x="222" y="162" class="big" text-anchor="end" fill="#1d4d7a">19</text>
+    <text x="38" y="178" class="small">NASA OSDR OSD-575</text>
+    <text x="38" y="200.0" class="body">Sparse serum draws, 4 crew,</text><text x="38" y="214.5" class="body">7 timepoints. SHA-256</text><text x="38" y="229.0" class="body">checked on load.</text>
+    <line x1="38" y1="274" x2="222" y2="274" stroke="#a9c3e4" stroke-width="1"/>
+    <text x="38" y="294" class="small">lane id</text>
+    <text x="38" y="309" class="mono" fill="#1d4d7a">nasa-lab</text>
+  </g>
+  <g>
+    <rect x="262" y="128" width="216" height="196" rx="9" fill="#eef7ee" stroke="#a9d4b8"/>
+    <text x="278" y="158" class="lane" fill="#1f6b3a">RECORDED</text>
+    <text x="462" y="162" class="big" text-anchor="end" fill="#1f6b3a">5</text>
+    <text x="278" y="178" class="small">PhysioNet wrist PPG</text>
+    <text x="278" y="200.0" class="body">Terrestrial exercise</text><text x="278" y="214.5" class="body">recordings, 8 participants.</text><text x="278" y="229.0" class="body">Not astronaut data.</text>
+    <line x1="278" y1="274" x2="462" y2="274" stroke="#a9d4b8" stroke-width="1"/>
+    <text x="278" y="294" class="small">lane id</text>
+    <text x="278" y="309" class="mono" fill="#1f6b3a">recorded</text>
+  </g>
+  <g>
+    <rect x="502" y="128" width="216" height="196" rx="9" fill="#fdf3e2" stroke="#e2c98a"/>
+    <text x="518" y="158" class="lane" fill="#8a5a00">SIMULATED</text>
+    <text x="702" y="162" class="big" text-anchor="end" fill="#8a5a00">3</text>
+    <text x="518" y="178" class="small">Fixed-formula scenarios</text>
+    <text x="518" y="200.0" class="body">Deterministic signals and</text><text x="518" y="214.5" class="body">scripted findings. No device</text><text x="518" y="229.0" class="body">involved.</text>
+    <line x1="518" y1="274" x2="702" y2="274" stroke="#e2c98a" stroke-width="1"/>
+    <text x="518" y="294" class="small">lane id</text>
+    <text x="518" y="309" class="mono" fill="#8a5a00">simulated</text>
+  </g>
+  <g>
+    <rect x="742" y="128" width="216" height="196" rx="9" fill="#f2f4f7" stroke="#c9d2dc"/>
+    <text x="758" y="158" class="lane" fill="#5b6b7c">UNAVAILABLE</text>
+    <text x="942" y="162" class="big" text-anchor="end" fill="#5b6b7c">22</text>
+    <text x="758" y="178" class="small">Declared absent</text>
+    <text x="758" y="200.0" class="body">Channels with no source.</text><text x="758" y="214.5" class="body">Shown as unavailable, never</text><text x="758" y="229.0" class="body">as a healthy reading.</text>
+    <line x1="758" y1="274" x2="942" y2="274" stroke="#c9d2dc" stroke-width="1"/>
+    <text x="758" y="294" class="small">lane id</text>
+    <text x="758" y="309" class="mono" fill="#5b6b7c">unavailable</text>
+  </g>
+
+  <path d="M130,328 C130,364 490.0,364 490.0,390" fill="none" stroke="#a9c3e4" stroke-width="2"/>
+<path d="M370,328 C370,364 490.0,364 490.0,390" fill="none" stroke="#a9d4b8" stroke-width="2"/>
+<path d="M610,328 C610,364 490.0,364 490.0,390" fill="none" stroke="#e2c98a" stroke-width="2"/>
+<path d="M850,328 C850,364 490.0,364 490.0,390" fill="none" stroke="#c9d2dc" stroke-width="2"/>
+
+  <rect x="260" y="390" width="460" height="60" rx="8" fill="#16232f"/>
+  <text x="490.0" y="411" text-anchor="middle" class="rule-inv">signal_registry · single source of truth</text>
+  <text x="490.0" y="430" text-anchor="middle" class="small-inv">one status per channel, assigned in exactly one file</text>
+
+  <path d="M490.0,450 V474" fill="none" stroke="#8a94a0" stroke-width="2" marker-end="url(#ar)"/>
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M0 0L10 5L0 10z" fill="#8a94a0"/></marker></defs>
+
+  <g>
+    <rect x="140" y="474" width="700" height="86" rx="8" fill="#f7f9fb" stroke="#dbe3ec"/>
+    <text x="490.0" y="498" text-anchor="middle" class="rule">The boundary: lanes are composed, never merged</text>
+    <text x="490.0" y="519" text-anchor="middle" class="note">api/lanes.py reads each lane and reports available: false with a reason when data is absent.</text>
+    <text x="490.0" y="536" text-anchor="middle" class="note">No lane's values are passed into another, and no gap is filled to make a panel look complete.</text>
+    <text x="490.0" y="553" text-anchor="middle" class="note">The audit chain records event metadata and the case id, never a blended measurement.</text>
+  </g>
+
+  <g>
+    <rect x="140" y="576" width="700" height="74" rx="8" fill="#fdf3e2" stroke="#e2c98a"/>
+    <text x="490.0" y="600" text-anchor="middle" class="rule" fill="#8a5a00">What this diagram does not claim</text>
+    <text x="490.0" y="620" text-anchor="middle" class="note">A provenance label says where a value came from. It does not establish that the estimate is accurate.</text>
+    <text x="490.0" y="637" text-anchor="middle" class="note">Status counts are registrations, not measurements: 22 channels are declared absent on purpose.</text>
+  </g>
+
+  <text class="ft" x="24" y="686">Read from signal_registry.CHANNELS by scripts/make_lane_figure.py · 49 channels: 19 measured, 5 recorded, 3 simulated, 22 unavailable</text>
+</svg>
