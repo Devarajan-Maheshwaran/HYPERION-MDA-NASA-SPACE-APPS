@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 780" width="1180" height="780" role="img" aria-labelledby="dt dd">
+  <title id="dt">HYPERION-MDA decision path: from a frame to a lifecycle stage</title>
+  <desc id="dd">Nine ordered tests applied to each telemetry frame. The first test that matches decides the lifecycle stage, from S2 through S4 to S0. Two outcomes are reachable by more than one route, shown as shared terminal nodes.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#7a8fa6"/>
+    </marker>
+    <filter id="soft" x="-8%" y="-8%" width="116%" height="120%">
+      <feDropShadow dx="0" dy="1.4" stdDeviation="2" flood-color="#0b1a2b" flood-opacity="0.12"/>
+    </filter>
+    <style>
+      .h1    { font: 700 21px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#f7f3e8; }
+      .h2    { font: 400 12.5px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#a8bccf; }
+      .badge { font: 600 10px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#7fd1a8; }
+      .stepno{ font: 700 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; fill:#8a5a00; }
+      .test  { font: 600 11.6px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#1b2a38; }
+      .cond  { font: 400 10.4px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; fill:#4a5c6e; }
+      .stage { font: 700 11.2px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+      .note  { font: 400 10.2px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#5b6b7c; }
+      .lane  { font: 700 9.8px ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; fill:#8a5a00; letter-spacing:.7px; }
+      .edge  { stroke:#7a8fa6; stroke-width:1.5; fill:none; marker-end:url(#arrow); }
+      .rail  { stroke:#c9d6e2; stroke-width:1.6; fill:none; stroke-dasharray:5 5; }
+      .tick  { animation:pulse 4s ease-in-out infinite; }
+      @keyframes pulse { 0%,100%{opacity:.35} 50%{opacity:.95} }
+      @media (prefers-reduced-motion: reduce){ .tick{animation:none;opacity:.75} }
+    </style>
+  </defs>
+
+  <rect width="1180" height="780" rx="12" fill="#fbfcfe"/>
+  <rect width="1180" height="84" rx="12" fill="#0b1a2b"/>
+  <rect y="60" width="1180" height="24" fill="#0b1a2b"/>
+  <text class="h1" x="28" y="38">From one telemetry frame to a lifecycle stage</text>
+  <text class="h2" x="28" y="60">Nine ordered tests. The first that matches decides the stage — so the order is the safety property.</text>
+  <circle cx="1150" cy="28" r="4.2" fill="#7fd1a8"/>
+  <text class="badge" x="1140" y="32" text-anchor="end">deterministic · no ML</text>
+
+  <!-- entry -->
+  <g filter="url(#soft)">
+    <rect x="28" y="112" width="176" height="52" rx="7" fill="#fff" stroke="#dfe6ee"/>
+  </g>
+  <text class="lane" x="44" y="132">EVERY FRAME</text>
+  <text class="test" x="44" y="150">hr · activity · SQI · flags</text>
+
+  <!-- the vertical rail down the tests -->
+  <path class="rail" d="M116 164 V700"/>
+
+  <!-- test rows -->
+  <!-- 1 -->
+  <g filter="url(#soft)"><rect x="28" y="188" width="470" height="50" rx="6" fill="#fff" stroke="#dfe6ee"/></g>
+  <text class="stepno" x="44" y="208">1</text>
+  <text class="test" x="66" y="208">No frame, or signal unknown / sensor blocked</text>
+  <text class="cond" x="66" y="225">frame is None · state ∈ {UNKNOWN, SENSOR_ISSUE}</text>
+  <path class="edge" d="M498 213 H556"/>
+  <circle class="tick" cx="512" cy="213" r="3.5" fill="#8a5a00" style="animation-delay:0s"/>
+  <!-- row1 -> S2 (top edge) -->
+
+  <!-- 2 -->
+  <g filter="url(#soft)"><rect x="28" y="248" width="470" height="50" rx="6" fill="#fff" stroke="#dfe6ee"/></g>
+  <text class="stepno" x="44" y="268">2</text>
+  <text class="test" x="66" y="268">A non-rate finding is present</text>
+  <text class="cond" x="66" y="285">non_rate_flags ≠ ∅  — always escalates</text>
+  <path class="edge" d="M498 273 H556"/>
+  <circle class="tick" cx="512" cy="273" r="3.5" fill="#8a5a00" style="animation-delay:.35s"/>
+
+  <!-- 3 -->
+  <g filter="url(#soft)"><rect x="28" y="308" width="470" height="50" rx="6" fill="#fff" stroke="#dfe6ee"/></g>
+  <text class="stepno" x="44" y="328">3</text>
+  <text class="test" x="66" y="328">Gate 3 holds for stale evidence</text>
+  <text class="cond" x="66" y="345">G3 = HOLD  — names the exam to run</text>
+  <path class="edge" d="M498 333 H556"/>
+  <circle class="tick" cx="512" cy="333" r="3.5" fill="#8a5a00" style="animation-delay:.7s"/>
+
+  <!-- 4 -->
+  <g filter="url(#soft)"><rect x="28" y="368" width="470" height="50" rx="6" fill="#fff" stroke="#dfe6ee"/></g>
+  <text class="stepno" x="44" y="388">4</text>
+  <text class="test" x="66" y="388">An ALERT organ is surgeon-routed</text>
+  <text class="cond" x="66" y="405">system ∈ {head-eyes, heart, chest-immune}</text>
+  <path class="edge" d="M498 393 H556"/>
+  <circle class="tick" cx="512" cy="393" r="3.5" fill="#8a5a00" style="animation-delay:1.05s"/>
+
+  <!-- 5 -->
+  <g filter="url(#soft)"><rect x="28" y="428" width="470" height="50" rx="6" fill="#fff" stroke="#dfe6ee"/></g>
+  <text class="stepno" x="44" y="448">5</text>
+  <text class="test" x="66" y="448">Gate 2 blocked the rate as explained by effort</text>
+  <text class="cond" x="66" y="465">suppressed = true  — the false-alarm path</text>
+  <path class="edge" d="M498 453 H556"/>
+  <circle class="tick" cx="512" cy="453" r="3.5" fill="#8a5a00" style="animation-delay:1.4s"/>
+
+  <!-- 6 -->
+  <g filter="url(#soft)"><rect x="28" y="488" width="470" height="50" rx="6" fill="#fff" stroke="#dfe6ee"/></g>
+  <text class="stepno" x="44" y="508">6</text>
+  <text class="test" x="66" y="508">The gate raised a rate alarm</text>
+  <text class="cond" x="66" y="525">state = SURGEON_ALERT  — context did not explain it</text>
+  <path class="edge" d="M498 513 H556"/>
+  <circle class="tick" cx="512" cy="513" r="3.5" fill="#8a5a00" style="animation-delay:1.75s"/>
+
+  <!-- 7 -->
+  <g filter="url(#soft)"><rect x="28" y="548" width="470" height="50" rx="6" fill="#fff" stroke="#dfe6ee"/></g>
+  <text class="stepno" x="44" y="568">7</text>
+  <text class="test" x="66" y="568">A crew-routed ALERT, or any WATCH</text>
+  <text class="cond" x="66" y="585">system ∈ {metabolic, brain, bones}  ·  status = WATCH</text>
+  <circle class="tick" cx="512" cy="573" r="3.5" fill="#8a5a00" style="animation-delay:2.1s"/>
+
+  <!-- 8 -->
+  <g filter="url(#soft)"><rect x="28" y="608" width="470" height="50" rx="6" fill="#fff" stroke="#dfe6ee"/></g>
+  <text class="stepno" x="44" y="628">8</text>
+  <text class="test" x="66" y="628">Gate 3 requested a crew check</text>
+  <text class="cond" x="66" y="645">state = CREW_CHECK</text>
+  <path class="edge" d="M498 633 H556"/>
+  <circle class="tick" cx="512" cy="633" r="3.5" fill="#8a5a00" style="animation-delay:2.45s"/>
+
+  <!-- 9 fallthrough -->
+  <g filter="url(#soft)"><rect x="28" y="668" width="470" height="50" rx="6" fill="#f4f7fa" stroke="#dfe6ee"/></g>
+  <text class="stepno" x="44" y="688">9</text>
+  <text class="test" x="66" y="688">Nothing matched</text>
+  <text class="cond" x="66" y="705">fall-through</text>
+  <path class="edge" d="M498 693 H556"/>
+
+  <!-- =============== STAGE NODES: one box per test row =============== -->
+  <g filter="url(#soft)">
+    <rect x="560" y="188" width="238" height="50" rx="7" fill="#fff7e6" stroke="#e2c98a"/>
+  </g>
+  <text class="stage" x="576" y="209" fill="#8a5a00">S2_ACTIVE_SENSING_HOLD</text>
+  <text class="note" x="576" y="226">missing · stale · blocked</text>
+  <g filter="url(#soft)">
+    <rect x="560" y="248" width="238" height="50" rx="7" fill="#fdecec" stroke="#e8b4b4"/>
+  </g>
+  <text class="stage" x="576" y="269" fill="#9b2c2c">S4_SURGEON_ESCALATED</text>
+  <text class="note" x="576" y="286">non-rate finding escalates</text>
+  <g filter="url(#soft)">
+    <rect x="560" y="308" width="238" height="50" rx="7" fill="#fff7e6" stroke="#e2c98a" opacity="0.82"/>
+  </g>
+  <text class="stage" x="576" y="329" fill="#8a5a00">↳  S2_ACTIVE_SENSING_HOLD</text>
+  <text class="note" x="576" y="346">stale evidence hold</text>
+  <g filter="url(#soft)">
+    <rect x="560" y="368" width="238" height="50" rx="7" fill="#fdecec" stroke="#e8b4b4" opacity="0.82"/>
+  </g>
+  <text class="stage" x="576" y="389" fill="#9b2c2c">↳  S4_SURGEON_ESCALATED</text>
+  <text class="note" x="576" y="406">surgeon-routed organ alert</text>
+  <g filter="url(#soft)">
+    <rect x="560" y="428" width="238" height="50" rx="7" fill="#e8f4fb" stroke="#a9cfe4"/>
+  </g>
+  <text class="stage" x="576" y="449" fill="#1d5b7a">S1_EXERTION_COMPENSATED</text>
+  <text class="note" x="576" y="466">false alarm blocked, visibly</text>
+  <g filter="url(#soft)">
+    <rect x="560" y="488" width="238" height="50" rx="7" fill="#fdecec" stroke="#e8b4b4" opacity="0.82"/>
+  </g>
+  <text class="stage" x="576" y="509" fill="#9b2c2c">↳  S4_SURGEON_ESCALATED</text>
+  <text class="note" x="576" y="526">rate alarm, context did not explain</text>
+  <g filter="url(#soft)">
+    <rect x="560" y="548" width="238" height="50" rx="7" fill="#fdf1e3" stroke="#e6c9a4"/>
+  </g>
+  <text class="stage" x="576" y="569" fill="#8a5a00">S3_CREW_COUNTERMEASURE</text>
+  <text class="note" x="576" y="586">onboard recheck loop</text>
+  <g filter="url(#soft)">
+    <rect x="560" y="608" width="238" height="50" rx="7" fill="#fff7e6" stroke="#e2c98a" opacity="0.82"/>
+  </g>
+  <text class="stage" x="576" y="629" fill="#8a5a00">↳  S2_ACTIVE_SENSING_HOLD</text>
+  <text class="note" x="576" y="646">crew check requested</text>
+  <g filter="url(#soft)">
+    <rect x="560" y="668" width="238" height="50" rx="7" fill="#eaf6ee" stroke="#a9d4b8"/>
+  </g>
+  <text class="stage" x="576" y="689" fill="#1f6b3a">S0_NOMINAL</text>
+  <text class="note" x="576" y="706">quiet monitoring</text>
+
+  <!-- =============== NOTES PANEL =============== -->
+  <g filter="url(#soft)">
+    <rect x="820" y="112" width="332" height="410" rx="8" fill="#fff" stroke="#dfe6ee"/>
+  </g>
+  <text class="lane" x="840" y="136">WHY THE ORDER MATTERS</text>
+
+  <g class="note">
+    <text x="840" y="162">Two rules outrank everything below them.</text>
+    <text x="840" y="180">A non-rate finding (test 2) is never</text>
+    <text x="840" y="194">explained away by movement, and an</text>
+    <text x="840" y="208">unknown signal (test 1) is never shown</text>
+    <text x="840" y="222">as a healthy one. Both sit above the</text>
+    <text x="840" y="236">exercise filter in the cascade.</text>
+  </g>
+
+  <line x1="840" y1="256" x2="1132" y2="256" stroke="#eef2f6"/>
+
+  <g class="note">
+    <text x="840" y="278">In the gate itself, a blocked window</text>
+    <text x="840" y="292">outranks a non-rate flag, so a</text>
+    <text x="840" y="306">corrupted sensor reading cannot be</text>
+    <text x="840" y="320">mistaken for a clinical finding.</text>
+  </g>
+
+  <line x1="840" y1="340" x2="1132" y2="340" stroke="#eef2f6"/>
+
+  <g class="note">
+    <text x="840" y="362">A 180 bpm rate is never suppressed</text>
+    <text x="840" y="376">by the exercise filter, and never held</text>
+    <text x="840" y="390">for freshness. It reaches S4 by</text>
+    <text x="840" y="404">test 6 regardless of context.</text>
+  </g>
+
+  <line x1="840" y1="424" x2="1132" y2="424" stroke="#eef2f6"/>
+
+  <text class="lane" x="840" y="446">SCOPE</text>
+  <g class="note">
+    <text x="840" y="466">The routing in tests 4 and 7 is a</text>
+    <text x="840" y="480">declared demo table, not a clinical</text>
+    <text x="840" y="494">protocol. Stage names and ordering</text>
+    <text x="840" y="508">are taken from api/workflow.py.</text>
+  </g>
+
+  <!-- footer -->
+  <text class="note" x="28" y="748">Every branch in this diagram maps to a line in api/workflow.py resolve() and the state mapping in api/gates.py evaluate().</text>
+  <text class="note" x="28" y="764">HYPERION-MDA · NASA Space Apps Challenge 2026 · hackathon prototype, not a medical device</text>
+</svg>
