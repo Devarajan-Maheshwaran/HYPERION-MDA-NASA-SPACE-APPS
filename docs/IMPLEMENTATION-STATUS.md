@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-11-14 (live crew cockpit wave): backend-owned 1 Hz mission clock + SSE,
+Current build (live crew cockpit wave): backend-owned 1 Hz mission clock + SSE,
 SQLite case persistence with verified restart resume, persisted S0–S4 workflow, store-and-
 forward surgeon outbox with blackout/delay/hashed receipts, recorded-non-astronaut replay,
 OSD-575/GOES provenance panels, measured FL/DP benchmark artifact + Docs rendering,
@@ -12,7 +12,7 @@ source-hash test); web 48 tests /
 except moving `git_head` metadata. Docker image
 not built here (no daemon); real-browser Playwright still unavailable.
 
-Prior: OSD-575 candidate + M2 channel panel + demo lanes + M5 PhysioNet recorded lane + M6 LOPO baselines experiment, with the review R1 assay-rejection fix and the R3/R6 documentation reconciliation applied afterwards.
+Also in the build: OSD-575 candidate + M2 channel panel + demo lanes + M5 PhysioNet recorded lane + M6 LOPO baselines experiment, with the R1 assay-rejection fix and the R3/R6 documentation reconciliation applied.
 
 > **Archive note:** earlier versions of this file referenced `dist/HYPERION-MDA-Prototype.zip`. That archive is **not present in this repository** (`dist/` is git-ignored) and no builder for it is included. Nothing in the current build depends on it.
 >
@@ -48,7 +48,7 @@ Prior: OSD-575 candidate + M2 channel panel + demo lanes + M5 PhysioNet recorded
 - **`RecordedPhysioNetAdapter`** sits behind `WearableAdapter`, with 5 RECORDED-NON-ASTRONAUT registry channels and the playback window.
 - **HR methods check** (`dsp_hr.py`, numpy/scipy in `.venv` only): PPG peak-interval rate vs the reference ECG beats. The parameters were fixed before results; the output is measured and deterministic, and shown as-is.
 - **Known limitations:** the wrist timestamp channel (60 s rollover with whole-second jumps) isn't used, so the time base is the uniform 256 Hz index. Amplitudes are header-declared, not calibrated. n = 8. |
-| **M6: LOPO baselines on PhysioNet Wrist PPG (offline experiment)** | **Implemented, run and verified (2026-11-15).** This is not in the desktop app. Code, frozen config and outputs are in `experiments/m6/`; protocol in `docs/M6-LOPO-PROTOCOL.md`; results in `docs/M6-RESULTS-SUMMARY.md` and `docs/M6-TECHNICAL-REVIEW.md`.
+| **M6: LOPO baselines on PhysioNet Wrist PPG (offline experiment)** | **Implemented, run and verified.** This is not in the desktop app. Code, frozen config and outputs are in `experiments/m6/`; protocol in `docs/M6-LOPO-PROTOCOL.md`; results in `docs/M6-RESULTS-SUMMARY.md` and `docs/M6-TECHNICAL-REVIEW.md`.
 - **Design:** 8-fold leave-one-participant-out; fixed hyperparameters; numpy/scipy linear models; ECG used as the reference only.
 - **Measured, heart rate:** no method beat a no-signal training-mean predictor. MAE 24.18 bpm for that predictor vs 23.67 for the frozen M5 method; the ridge models were 30.06–32.22.
 - **Measured, activity (walk / run / cycle):** accelerometer logistic regression scored 0.733 accuracy and 0.731 macro-F1, vs 0.451 / 0.207 for the majority class.
@@ -59,7 +59,7 @@ Prior: OSD-575 candidate + M2 channel panel + demo lanes + M5 PhysioNet recorded
 | WESAD or other terrestrial datasets | WESAD: NO-GO, not downloaded or trained. PhysioNet Wrist PPG: implemented recorded lane and M6 outputs. |
 | OSD-570 / OSD-571 data | Not used. They are sequencing and proteomics/metabolomics data, not telemetry. |
 | Kalman baselines, exertion residualizer, MC-dropout uncertainty, neural models | Not implemented. |
-| Split-conformal interval and abstention gate | **Implemented and measured** (2026-12-01): `api/conformal.py` holds the single definition (`split_conformal_quantile`, `split_conformal_interval`, `normalised_scores`, `decision_state`, `width_state`); `experiments/conformal/` holds the frozen protocol, the stratified failure audit, the four-row ablation and a numpy-free verifier; `results/` holds the committed CSVs and run manifest. **Result: the adaptive gate does not improve accuracy at 1 − α = 0.90 and is reported as a negative result** (AURC 22.207932 vs 21.560414 ungated). `Calibration.sigma_epistemic` remains `None`: no MC-dropout or neural epistemic estimate exists, and a test pins that. |
+| Split-conformal interval and abstention gate | **Implemented and measured.** `api/conformal.py` holds the single definition (`split_conformal_quantile`, `split_conformal_interval`, `normalised_scores`, `decision_state`, `width_state`); `experiments/conformal/` holds the frozen protocol, the stratified failure audit, the four-row ablation and a numpy-free verifier; `results/` holds the committed CSVs and run manifest. **Result: the adaptive gate does not improve accuracy at 1 − α = 0.90 and is reported as a negative result** (AURC 22.207932 vs 21.560414 ungated). `Calibration.sigma_epistemic` remains `None`: no MC-dropout or neural epistemic estimate exists, and a test pins that. |
 | Clinical state machine or protocols (NASA-STD-3001, CSA) | **Demo S0–S4 workflow implemented** in the web workstation; no clinical protocol or standards compliance. |
 | Ultrasound / ONSD, PVT, point-of-care instruments, digital twin | **Demo PVT timer, manual ONSD caliper and keyboard vitals implemented** in the web workstation; no automated diagnosis or validated instrument. The desktop channel panel is not a physiological digital twin. |
 | Federated learning / differential privacy | **Measured single-process NumPy FedAvg/DP-SGD benchmark implemented** (`artifacts/fl_dp_benchmark_results.json`), window-level threat model only. No Flower, Opacus, real habitat clients or participant-level DP. |
@@ -71,10 +71,9 @@ Keep this file current. A design note or TODO is not evidence of implementation.
 
 ---
 
-## 2026-12-01 — adaptive conformal abstention study (`experiments/conformal/`)
+## Adaptive conformal abstention study (`experiments/conformal/`)
 
-Added during the codebase review, additive-only: no shipped gate constant, metric function, model or
-artifact was modified.
+Additive-only: no shipped gate constant, metric function, model or artifact was modified.
 
 - **Stratified failure audit.** 3332 committed evaluation windows sliced by an input-only motion index
   (accelerometer relative band power, 1.50–3.00 Hz) at declared cuts 0.4 / 0.6, with equal-size tertiles as
@@ -106,18 +105,15 @@ artifact was modified.
   `worktree_dirty_at_run` judges source only — a regenerating run always rewrites `results/`, which had
   made the old flag report `true` for every run and therefore mean nothing. A test fails if analysis
   code is edited without re-running the study.
-- **Dangling-doc pointers fixed, and a test now prevents them.** `api/conformal.py` aimed at an
-  ABLATION study that was never written (the shipped one is `docs/CONFORMAL-ABSTENTION.md`), and
-  `docs/SAFETY_ISSUES.md` at a README that does not exist (the material it cites is in
-  `docs/API-CONTRACT.md`). Both now resolve, and
-  `tests_api/test_claims_hygiene.py::DocumentedPathTests` fails if any markdown link or any document name
-  written in source stops resolving. The guard was validated by re-introducing both failures and watching
-  each one be reported — a check that cannot fail is not a check. Its own description is deliberately written
-  without naming the dead files, because a scan of prose cannot tell an example from a pointer.
-- **Runtime re-verified after the change.** Because `api/conformal.py` is imported by the workstation, the
-  live path was exercised too, not only the unit suites: `backend_api.py` (which rebuilds the SPA with
-  `npm ci && npm run build`, `tsc --noEmit` clean), then `scripts/smoke_workstation.py --base
-  http://127.0.0.1:8000` → 58 passed, 0 failed, and `(cd web && npm run test)` → 48 passed in 10 files.
-  Additive-only scope held: no shipped gate constant, metric function, model or committed artifact changed.
-- **Documentation defect fixed.** The root README called the 23.67 bpm figure "ridge". It is A1, the frozen
-  M5 peak-interval DSP (`m6-lopo-config.json`, `type: m5_dsp_hr_frozen`); the ridge models are A3–A5.
+- **Documentation-pointer guard.** `tests_api/test_claims_hygiene.py::DocumentedPathTests` fails if any
+  markdown link, or any document name written in source, stops resolving. The guard was validated by
+  re-introducing a broken pointer on each side and watching it be reported — a check that cannot fail is not
+  a check. Its own description is deliberately written without naming example paths, because a scan of prose
+  cannot tell an example from a pointer.
+- **Runtime path.** Because `api/conformal.py` is imported by the workstation, the live path is exercised
+  alongside the unit suites: `backend_api.py` (which rebuilds the SPA with `npm ci && npm run build`,
+  `tsc --noEmit` clean), then `scripts/smoke_workstation.py --base http://127.0.0.1:8000` → 58 passed,
+  0 failed, and `(cd web && npm run test)` → 48 passed in 10 files. Additive-only scope holds: no shipped
+  gate constant, metric function, model or committed artifact is modified by the study.
+- **Estimator naming.** The 23.67 bpm figure is A1, the frozen M5 peak-interval DSP
+  (`m6-lopo-config.json`, `type: m5_dsp_hr_frozen`); the ridge models are A3–A5.
