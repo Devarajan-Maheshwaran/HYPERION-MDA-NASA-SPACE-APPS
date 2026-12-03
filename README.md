@@ -141,6 +141,12 @@ trail, and a simulated value is never rendered as a measurement.
 | NASA OSDR **OSD-575** | Laboratory serum panels, 4 crew, 7 timepoints, imported as a static file | A continuous sensor stream |
 | NOAA GOES | Proton flux in pfu, space-weather context | An individual radiation dose |
 
+![Provenance lanes: four lanes of 49 registered channels converging on one registry and never merging](docs/assets/provenance-lanes.svg)
+
+*The four lanes, with counts read live from `signal_registry.CHANNELS`. Each channel carries exactly one
+status. Twenty-two are declared unavailable on purpose — a gap in the registry stays a visible gap rather
+than being filled.*
+
 A provenance label tells you where a value came from. It does not establish that the estimate is accurate, and
 we have kept that distinction visible throughout.
 
@@ -302,8 +308,27 @@ This is a hackathon prototype. What that means in practice:
 - The audit chain gives tamper evidence under its stated assumptions, not tamper-proof storage.
 - Role selection is a demo switch, not an access-control boundary. The workstation is meant to be run locally.
 
-What we would build next: current workstation screenshots, a guided scenario tour, and wider testing with real
-input devices.
+### What is not built, and what we would build next
+
+Four things named in the concept material are absent from this build. They are listed with the
+reason, so the gap reads as a decision rather than an omission:
+
+| Not built | Status in the code | Why it is out |
+| :--- | :--- | :--- |
+| Neural risk heads, MC-dropout uncertainty, a PyTorch model | `NOT_IMPLEMENTED` in the API payload and shown as such in the UI | A model with no validation data cannot be trusted, and its output cannot be explained to a crew member |
+| Real federated learning over Flower, with Opacus differential privacy | FedAvg is a **toy simulation** on generated 2-D points. The DP benchmark is numpy DP-SGD with an RDP accountant, committed as an artifact and read back by digest, never recomputed at request time | Multi-site training needs partners that do not exist; DP is reported only as the accountant's own output |
+| WESAD wearable dataset | Registry status is `NO-GO` | Terms, labels and checksums were not verified, so its channels stay unavailable rather than being approximated |
+| Automated ultrasound diagnosis | The caliper measures a distance the crew member places; no interpretation is produced | An image classifier here would be an unsupported clinical claim |
+
+Two smaller gaps are worth naming: the Dockerfile and compose file are provided but were never
+built here (no Docker daemon in the build environment), and no screenshot of the React workstation
+exists. The SPA builds and serves — `npm run build` succeeds and every route returns 200 — but this
+environment has no browser binary, so no capture could be taken. A real capture is the single
+highest-value addition left.
+
+What we would build next, in order: the workstation screenshots, a guided scenario tour, wider
+testing with real input devices, and then whichever of the items above acquires the data to support
+it.
 
 ### Technical notes
 
