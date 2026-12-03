@@ -1,133 +1,196 @@
-# Architecture: current build and MVP target
+# Architecture
 
-> **Historical desktop-era reference.** Retained because the frozen M6 protocol and traceability map cite it. For the current web workstation, use `README.md`, `docs/API-CONTRACT.md`, `docs/FRONTEND-DESIGN.md` and `docs/WORKSTATION-RUNBOOK.md`.
+How the shipped workstation is put together, why it is split the way it is, and where the
+seams are. Every claim here is checkable against `api/`, `web/src/` and `src/hyperion_mda/`.
 
-The PPT (`HYPERION_MDA_NASA_SpaceApps_SIH_Template.pptx`) describes a five-layer onboard system. This document separates **what exists** from **the realistic MVP target** and **what stays out of scope**. Every PPT element is mapped in `docs/REQUIREMENTS-TRACEABILITY.md` Part A.
+For the earlier desktop-era design and the MVP target it was aiming at, see
+[ARCHITECTURE-HISTORY.md](ARCHITECTURE-HISTORY.md). That document is retained because the frozen
+M6 protocol and the traceability map cite it; it describes a plan, not this build.
 
-## 1. Current build (implemented and tested)
+---
 
-**NASA real-data path (OSD-575 candidate):**
-1. The official NASA OSDR file listing.
-2. An explicit download (`osdr_fetch`, the **only** network code).
-3. A size and SHA-256 check against `OSD-575.provenance.json`.
-4. The schema-checked adapter (`osdr_cmp.py`): exact analyte and unit names; `NA` kept visible; `SEX` and the reference ranges unused.
-5. Mission-relative ordering (`L-n` before `R+n`; no dates created).
-6. Pre-flight baselines vs post-flight observations, with a descriptive z (no flag, no thresholds).
-7. The desktop table, chart and details panel.
+## 1. What the system is
 
-A missing or altered file stops the load; nothing is substituted. See `docs/OSDR-OSD575-DATA.md`.
-
-**User-CSV path (demo format):**
-1. A CSV file.
-2. Schema, value and timestamp checks.
-3. The supported signal–unit pair check and duplicate-instant detection. Problem rows are flagged, kept visible and excluded from scoring.
-4. Provenance and quality display.
-5. Explicit `baseline` rows (accepted quality only) for each subject, signal and unit.
-6. A descriptive z-score for `observation` rows.
-7. A chronological desktop table.
-
-The illustrative |z| flag applies **only** to this path and is not a clinical threshold. The synthetic example CSV is a test fixture only.
-
-**M2: signal registry and channel panel (implemented):**
-- `signal_registry.py` assigns every displayed channel exactly one status, a lane (`nasa-lab`, `wearable-model`, `unavailable`) and a source description. It holds no values and performs no file or network access.
-- `twin_view.py` (the **Channel panel…** button) draws a neutral body outline and a channel table from the registry. OSD-575 values are counted per channel only after the verified load.
-- A "not a validated physiological digital twin" notice is always visible, and the panel shows no scores, risk, cutoffs or integration claims.
-- WESAD channels are UNAVAILABLE until the WESAD gate.
-- Scoring and the main window are unchanged.
-
-**Demo lanes (implemented):** three pipelines that share no data. Import directions are audited by tests.
-- *NASA lab data:* `osdr_*`, `engine`. Unchanged.
-- *SIMULATED wearable:* `sim_wearable` → `adapters` (the `WearableAdapter` boundary, validation, `PlaybackSession`) → `playback_view`.
-- *FL SIMULATION:* `fl_sim` → `fl_view`, using toy data only.
-- *RECORDED non-astronaut (M5):* `physionet_fetch` (network, explicit) → `physionet_source` (pinned SHA-256 manifest) → `wfdb_reader` (stdlib; header-checksum verified) → `physionet_adapter` (`WearableAdapter`) → `playback_view` / `recorded_view`. The `dsp_hr` methods check needs numpy and scipy (project `.venv`). Imports nothing from the NASA, FL or simulated modules (tested).
-
-The simulated and FL modules import nothing from the NASA pipeline, and the reverse also holds. Wearable samples are a separate type (`WearableSample`) from NASA `TelemetryRecord`s. No real device adapter exists.
-
-**M6 offline experiment (implemented; not part of the desktop app):** `experiments/m6/`.
-- *Pipeline:* frozen config `m6-lopo-config.json` → `m6_data` → `m6_features` → `m6_models` → `run_m6` → outputs (CSV / JSON / report) → independent `verify_m6`.
-  - `m6_data` reuses the M5 verified reader. Inputs (PPG and accelerometer) and the reference (annotation file) are loaded by separate functions.
-  - `m6_features` is label-free.
-  - `m6_models` holds the numpy/scipy ridge and logistic models and the LOPO driver.
-- *Imports:* M6 imports `hyperion_mda` modules read-only. Nothing in `src/` imports M6.
-- *Separation:* results are never shown in the app or fed into the NASA lane.
-
-**Stack:** Python standard library and Tkinter for the core app. numpy and scipy only for the M5 HR methods check and the M6 experiment, in an isolated `.venv`. Network access exists only in the two explicit fetch commands (`osdr_fetch`, `physionet_fetch`). Tests use `unittest` in `tests/` (185) and `experiments/m6/tests/` (28), and `pytest` in `tests_api/` (152 functions) and `experiments/conformal/tests/` (27 functions, 37 cases with parametrisation) — counts computed by `python scripts/report_counts.py`; collected counts, not executed counts.
-
-## 2. MVP target architecture (the signal registry and channel panel exist as of M2; everything else below is planned)
+One local process serves a React interface, a JSON API and a server-sent event stream. A case is
+a single crew member's health episode: its telemetry, manual exams, calibration, lifecycle stage,
+outbox packets and audit entries.
 
 ```text
- ┌──────────────── LANE A: NASA astronaut data (real, sparse lab samples) ───────────────┐
- │ OSDR listing → fetch + SHA-256 manifest → schema adapter → mission-relative order →   │
- │ descriptive pre/post comparison (no thresholds)            [EXISTS: OSD-575 CMP]      │
- └──────────────────────────────────────────────┬────────────────────────────────────────┘
-                                                │ "measured lab sample" channels only
- ┌──────────────── LANE B: non-astronaut wearable (WESAD, lab study) ────────────────────┐
- │ owner-terms gate → fetch + SHA-256 manifest → raw-file reader (no untrusted pickle) → │
- │ windowing + feature extraction (deterministic, versioned) → participant-separated     │
- │ evaluation: majority / logistic-regression baselines → centralized model →            │
- │ Flower SIMULATION (same folds) → separate DP experiment (Opacus accountant report)    │
- │ OUTPUT: an evaluation report (metrics + uncertainty) — never fed into Lane A or the   │
- │ astronaut view                                                                         │
- └──────────────────────────────────────────────┬────────────────────────────────────────┘
-                                                │ "recorded, non-astronaut" channels, clearly separated
- ┌──────────────── Signal registry (single source of truth for channel status) ──────────┐
- │ every channel → {MEASURED-LAB-SAMPLE | RECORDED-NON-ASTRONAUT | SIMULATED |           │
- │ UNAVAILABLE}, with source, units, sampling (or "sparse timepoints"), provenance link   │
- └──────────────────────────────────────────────┬────────────────────────────────────────┘
-                                                ▼
- ┌──────────────── Desktop UI (Tkinter, existing app) ────────────────────────────────────┐
- │ Wearable-style twin panel: body-region layout of CHANNELS + status badges only        │
- │ (no organ risk, no scores on the figure) · existing table / chart / details           │
- │ · a separate "Methods demo (WESAD)" tab showing the evaluation report, never mixed    │
- │   with astronaut data                                                                  │
- └────────────────────────────────────────────────────────────────────────────────────────┘
+                     ┌──────────────────────────────────────────┐
+  one mission tick   │  scenario engine  →  Frame              │   hr, activity, SQI,
+  (1 Hz, or Step) ──▶│  api/scenarios.py    api/models.py       │   non-rate flags, CO2
+                     └───────────────────┬──────────────────────┘
+                                         ▼
+                     ┌──────────────────────────────────────────┐
+                     │  three deterministic gates              │   GateVerdict × 3
+                     │  api/gates.py        (no ML, no LLM)    │   → frame.state
+                     └───────────────────┬──────────────────────┘
+                          ┌──────────────┴──────────────┐
+                          ▼                             ▼
+        ┌────────────────────────────┐   ┌────────────────────────────┐
+        │  organ rule table (DEMO)   │   │  lifecycle FSM             │
+        │  api/organs.py             │──▶│  api/workflow.py           │
+        │  stale input → UNKNOWN     │   │  S0 … S4 (6 stages)        │
+        └────────────────────────────┘   └─────────────┬──────────────┘
+                                                       ▼
+                     ┌──────────────────────────────────────────┐
+                     │  handoff                                 │
+                     │  SBAR packet → outbox → surgeon ack      │
+                     │  api/outbox.py        api/actions.py     │
+                     └───────────────────┬──────────────────────┘
+                                         ▼
+                     ┌──────────────────────────────────────────┐
+                     │  persistence                             │
+                     │  SQLite (per case) + SHA-256 audit chain │
+                     │  api/persistence.py   api/audit.py       │
+                     └──────────────────────────────────────────┘
 ```
 
-**Lane boundaries (enforced in code and tests once built):**
-- **A and B never share a table, chart or record type.** WESAD values never appear in the astronaut view. OSD-575 values are never used for training (they have no labels, and n = 4).
-- **Simulated signals:**
-  - They exist only if a demo mode is explicitly turned on.
-  - Every simulated channel carries a **SIMULATED** badge and a watermark.
-  - They are never combined with measured or recorded values.
-  - They are **off by default**.
+Nothing in that column calls a model, a network service or another case's data. Given the same
+frame, the same calibration and the same hold clock, every box produces the same output.
 
-**Planned modules** (names are proposals):
+---
 
-| Module | Lane | Purpose |
-|---|---|---|
-| `signal_registry.py` | — | **Implemented (M2).** Channel definitions and status; the only place a status is assigned |
-| `twin_view.py` | UI | **Implemented (M2).** Body-region channel panel with badges; no scoring. The "Methods demo (WESAD)" tab is **not** built. |
-| `wesad_source.py` / `wesad_fetch.py` | B | Manifest, verification and download (mirrors the OSDR pattern) |
-| `wesad_features.py` | B | Deterministic windowing and features; the feature set and window sizes are versioned config |
-| `evaluation.py` | B | Participant-separated folds, baselines, per-class metrics, bootstrap intervals |
-| `fl_sim/` (optional extra `[fl]`) | B | Flower `ServerApp` and `ClientApp`, run with the Simulation Runtime (`flwr run`) |
-| `dp_experiment/` (optional extra `[dp]`) | B | Opacus `PrivacyEngine` experiment and accountant report |
+## 2. The five layers and their seams
 
-**Dependency policy:** the core app stays standard-library only.
-- **Lane B** adds `numpy`/`scipy`/`scikit-learn`, which are already present on the development machine.
-- **The `[fl]` extra** adds `flwr[simulation]`, which pulls in Ray.
-- **The `[dp]` extra** adds `torch` and `opacus`.
+| Layer | Modules | Responsibility | Does not |
+| :--- | :--- | :--- | :--- |
+| **Input** | `scenarios.py`, `replay.py`, `workstation.py`, `wearable.py` | Produce a `Frame` from a scripted scenario, a recorded replay, or a manual exam | Decide anything |
+| **Trust** | `gates.py`, `context.py`, `robust.py` | Judge the window, the rate and the evidence age | See the case lifecycle |
+| **Clinical demo** | `organs.py`, `actions.py` | Apply declared demo thresholds to manual exam results | Produce a risk score |
+| **Workflow** | `workflow.py` | Map gates plus organs onto one of six stages | Write to disk |
+| **Delivery** | `outbox.py`, `audit.py`, `persistence.py` | Queue, release, acknowledge and record | Change a verdict |
 
-These are large, optional installs. Python 3.14 compatibility is **unverified** (inventory Q7). A separate Python 3.11/3.12 environment may be required.
+The seams are one-directional. `gates.py` imports `models.py` and `context.py`; it does not know
+`workflow.py` exists. `workflow.py` imports the gate *result*, never the gate. `outbox.py` is
+handed a packet and a clock. That is what makes the gate truth table testable in isolation —
+`tests_api/` can drive `gates.evaluate()` with a hand-built `GateInput` and no app at all.
 
-## 3. Out of scope (from the PPT; not built and not planned without evidence or authorisation)
+### Why the gate is separate from the lifecycle
 
-- **Clinical decision-making:** clinical thresholds and "indicator cutoffs", diagnoses, treatment or "action plans", NASA-STD-3001 "action packets", triage tiers.
-- **Physiological modelling:** the six-organ risk heads and organ risk scores, the "6-organ twin" as a physiological model, the exertion residualizer on astronaut data, the 3-stage trust gate, conformal and MC-dropout risk gating.
-- **Instruments:** ultrasound/ONSD, the PVT instrument, point-of-care device integration.
-- **Integrations:** CSA Bio-Monitor, dosimetry, the ISS environment, NASA/CSA systems, HL7-FHIR/DTN, analog-habitat deployment.
-- **Deployment claims:** multi-habitat deployment, a Hardhat/Solidity ledger, the LangGraph protocol router.
-- **Claims that can't be made:** flight readiness, NASA approval, Privacy Act compliance, any performance improvement.
+They answer different questions and fail differently. The gate answers *can this reading be
+believed*, and one uncalibrated sensor should poison exactly one verdict. The lifecycle answers
+*what should happen next*, and it must keep working when the gate returns nothing — a missing
+frame is `S2`, not a crash. Merging them would mean a sensor fault could silently skip a stage.
 
-## 4. Design rules (unchanged, plus additions)
+---
 
-- Do not silently guess units, repair timestamps, or impute missing observations.
-- Keep source and transformation provenance with every value; pin every external file by SHA-256.
-- Do not let flagged values silently redefine an individual's baseline.
-- Present observed values separately from computed indicators.
-- **New:**
-  - Keep astronaut and non-astronaut data in separate lanes.
-  - Every displayed channel carries one status from the signal registry.
-- **New:** model evaluation uses participant-separated splits only. Preprocessing is fitted on training participants only.
-- **New:** federated learning is labelled a **simulation**, and differential privacy is reported only as the accountant's actual output under a stated threat model.
-- "Offline" describes no-network behaviour; it does not imply secure, flight-ready or validated operation.
+## 3. Request path
+
+`api/main.py` builds the app; `api/workstation.py` registers the workstation routes on it.
+
+1. **`CaseContextMiddleware`** (pure ASGI) reads `x-case-id`, validates it, and binds the case to
+   a context variable for the life of the request. Pure ASGI rather than
+   `BaseHTTPMiddleware` so the variable propagates into the threadpool worker that runs sync
+   endpoints.
+2. The endpoint runs against that case's `Store`.
+3. On any mutating method the middleware persists the case in a `finally` block. A persistence
+   failure is swallowed deliberately: storage must never mask the endpoint's own error.
+
+34 routes are registered. They group as: case and session (`/api/case`, `/api/session`),
+calibration, exams (`/api/manual`, `/api/pvt`), scenarios and streaming (`/api/scenarios`,
+`/api/stream/*`), the outbox (`/api/surgeon/*`), the audit trail (`/api/audit`, `/api/audit/verify`)
+and read-only lane inspection (`/api/lanes`, `/api/registry`, `/api/lab/osd575`).
+
+---
+
+## 4. The tick
+
+One tick is the whole system in miniature, and the order is load-bearing:
+
+```text
+clock (1 Hz) or Step +10 s
+   └─ frame_at(scenario, t)            → append Frame, broadcast over SSE
+        └─ maybe_alert(frame)          → rate alarm, if the gate allows it
+   └─ refresh_workflow()
+        ├─ organ_readings(checks, context, mission_now)   → stale input becomes UNKNOWN
+        ├─ workflow.apply(stage, frame, organs, active_exam)   → at most one transition
+        ├─ if stage == S4: enqueue_escalation()            → SBAR packet into the outbox
+        └─ outbox.advance(now, blackout)                   → QUEUED → IN_TRANSIT → DELIVERED
+   └─ broadcast_state()                → one state payload to every open tab
+```
+
+Transitions are recorded only when they happen, and each one writes an audit entry. The outbox is
+advanced every tick regardless of whether a stage changed, because time passing is itself the
+event that releases a queued packet.
+
+---
+
+## 5. State and persistence
+
+- **In-process**: one `Store` per case holding frames (last 600), calibration, manual checks,
+  hold clock and workflow record.
+- **SQLite**: telemetry history, manual exams, calibrations, workflow stage, outbox packets and
+  alerts, isolated by `case_id`. `db_path=None` keeps a private in-memory database so the test
+  suite stays isolated per app instance.
+- **Audit chain**: app-wide, append-only, and each block records the case id inside its hashed
+  detail. It is written by `audit.append()` and verified by recomputation in `audit.verify()`.
+
+The chain is deliberately not per-case. A per-case chain would let a deletion of one case's
+records look like a fresh, valid history.
+
+### Where the current design is weak
+
+Worth stating plainly, since these are the parts a reviewer should push on:
+
+- **Synchronous SQLite on the event loop.** The measured cost is roughly 10 ms per tick on the
+  development machine. That is acceptable at 1 Hz and would not be at 10 Hz.
+- **Duplicate `t_s` is rejected by an integrity constraint, not by an explicit invariant test.**
+  The behaviour is correct; the intent is implicit in the schema rather than stated in code.
+- **The workstation state lives in one process with one lock.** Multi-user use would need the
+  store to move behind the database rather than sit in front of it.
+
+---
+
+## 6. Two frontends, one contract
+
+| Surface | Technology | Purpose |
+| :--- | :--- | :--- |
+| `web/src/` | React 18 + TypeScript, built with Vite | The workstation: body map, gate strip, lifecycle banner, instruments, outbox, audit |
+| `src/hyperion_mda/app.py` | Tkinter, standard library only | Desktop inspection of data lanes and the OSD-575 import |
+
+They do not share code. They share the API contract and the signal registry: `signal_registry.py`
+is the single place a channel status is assigned, and both surfaces read it rather than deciding
+for themselves.
+
+The desktop app has no third-party dependency. The web build needs Node at build time only — the
+served artifact is static, and the runtime remains a single Python process.
+
+---
+
+## 7. Lanes and the boundary that matters
+
+Four provenance lanes, described in [DATA-SOURCE-INVENTORY.md](DATA-SOURCE-INVENTORY.md). The
+architectural rule is that `api/lanes.py` composes them read-only and reports `available: false`
+with a reason when a lane's data is absent. Nothing is fabricated to fill a gap, and no lane's
+values are passed into another.
+
+That is why a missing OSD-575 download produces a labelled empty panel rather than an error, and
+why the audit chain never mixes a simulated frame with a laboratory value in one block.
+
+---
+
+## 8. Evaluation is outside the system
+
+`experiments/` is not imported by `api/` and cannot affect a verdict. The conformal study and the
+M6 LOPO study read committed artifacts and write reports. This separation is the reason the
+README can say the shipped decision path has no ML in it while still publishing evaluation
+numbers: the numbers describe a rejected approach, not the running code.
+
+---
+
+## 9. What is deliberately absent
+
+Each of these was considered and left out. The reason is given so the omission reads as a
+decision rather than an oversight.
+
+| Absent | Why |
+| :--- | :--- |
+| Neural risk heads, any LLM in the decision path | Untestable against a truth table; unusable as evidence in an explanation |
+| Clinical thresholds presented as validated | No validation data exists; demo thresholds are labelled as such everywhere |
+| Blockchain or distributed ledger | A local hash chain gives the same tamper evidence without a false claim |
+| Multi-user auth and roles | The workstation is a local demo; the role switch is visible rather than simulated as security |
+| Real DTN / agency links | No mission network; comms delays are labelled demo timers |
+| Physiological modelling of the six organs | The organ panels are declared rule tables, not a physiology model |
+
+Full list with status: [IMPLEMENTATION-STATUS.md](IMPLEMENTATION-STATUS.md).

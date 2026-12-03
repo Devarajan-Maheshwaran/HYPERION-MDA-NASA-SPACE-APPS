@@ -106,6 +106,20 @@ $$\tau = e^{-\lambda \Delta t}, \qquad \lambda = 0.15\ \text{h}^{-1}$$
 Below $\tau < 0.5$ a would-be escalation is held and the crew is asked for the fastest available check instead.
 The hard ceiling overrides this hold.
 
+Both gates are easier to judge as pictures. Each is coloured by what the shipped code returns,
+not by a re-derivation of the formula:
+
+![Gate 2 decision regions: a bounded lens where an alarm is held as explained by effort](docs/assets/gate2-regions.svg)
+
+*Gate 2 blocks only inside a bounded region. It opens near five rest scales — below that, even a modest
+rate is unexplained — and closes near 151 bpm, so the 180 bpm ceiling is never inside it. Every cell is
+the return value of `gate2_exercise()`.*
+
+![Gate 3 freshness decay: an exponential falling through the hold line at 4.62 hours](docs/assets/freshness-decay.svg)
+
+*Gate 3: evidence older than about 4.6 hours falls below the hold line, and a would-be escalation becomes a
+request for a crew check instead.*
+
 The gates map onto a six-state case lifecycle the crew actually sees: `S0_NOMINAL`, `S1_EXERTION_COMPENSATED`,
 `S2_ACTIVE_SENSING_HOLD`, `S3_CREW_COUNTERMEASURE`, `S4_SURGEON_ESCALATED`, `S4_SURGEON_ACKNOWLEDGED`. Which
 findings route to an onboard countermeasure rather than straight to the surgeon is a declared demo routing
