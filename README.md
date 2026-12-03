@@ -274,6 +274,28 @@ Detailed controls, alternate launch methods and Docker: [workstation runbook](do
 
 ---
 
+## The workstation, running
+
+Two captures of the same scenario at its two extremes. Both are the live application, with the
+verdicts the API actually returned.
+
+![Workstation at S1: a 148 bpm rate during exercise, Gate 2 blocking the alarm](docs/assets/workstation-exercise-blocked.png)
+
+*Exercise raises the rate toward 148 bpm and Gate 2 blocks the alarm — "rate explained by this
+person's activity scale" — so the case sits at `S1_EXERTION_COMPENSATED`. The residual trace turns
+negative as the model's expectation overtakes the observation.*
+
+![Workstation at S4: 187 bpm, above the hard ceiling, escalated to the flight surgeon](docs/assets/workstation-hard-ceiling.png)
+
+*Same interface, opposite outcome. At 187 bpm the rate is at the hard ceiling, so Gate 2 returns
+PASS rather than BLOCK and nothing suppresses it: the case escalates to `S4_SURGEON_ESCALATED`.*
+
+![Workstation gate evidence panel showing per-gate reasoning, a delivered SBAR packet and provenance lanes](docs/assets/workstation-gate-evidence.png)
+
+*Further down the same page: the per-gate reasoning with its inputs, an SBAR packet that reached
+`DELIVERED` on its own, and the provenance lanes. The gate strip is where the "no LLM in the
+decision path" claim stops being a slogan and becomes a list of numbers.*
+
 ## The replay and desktop views
 
 ![Offline replay of recorded windows through an experimental alert gate](docs/assets/conformal_trace_demo.gif)
@@ -320,15 +342,11 @@ reason, so the gap reads as a decision rather than an omission:
 | WESAD wearable dataset | Registry status is `NO-GO` | Terms, labels and checksums were not verified, so its channels stay unavailable rather than being approximated |
 | Automated ultrasound diagnosis | The caliper measures a distance the crew member places; no interpretation is produced | An image classifier here would be an unsupported clinical claim |
 
-Two smaller gaps are worth naming: the Dockerfile and compose file are provided but were never
-built here (no Docker daemon in the build environment), and no screenshot of the React workstation
-exists. The SPA builds and serves — `npm run build` succeeds and every route returns 200 — but this
-environment has no browser binary, so no capture could be taken. A real capture is the single
-highest-value addition left.
+One smaller gap remains: the Dockerfile and compose file are provided but were never built here,
+because the build environment has no Docker daemon.
 
-What we would build next, in order: the workstation screenshots, a guided scenario tour, wider
-testing with real input devices, and then whichever of the items above acquires the data to support
-it.
+What we would build next, in order: a guided scenario tour, wider testing with real input devices,
+and then whichever of the items above acquires the data to support it.
 
 ### Technical notes
 

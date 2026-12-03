@@ -59,23 +59,15 @@ the honesty of the registry — that 22 channels are openly declared unavailable
 
 ## Tier 2 — needs a real capture, cannot be faked
 
-### 7. Workstation screenshots — **still the highest-value gap**
+### 7. Workstation screenshots — **done**, three captures
 
-This was attempted properly and failed on one specific obstacle, which is worth recording so nobody
-repeats the search:
+Solved by stubbing the three missing NSS libraries with loud-abort stubs (a localhost HTTP page never
+performs TLS, so the symbols are needed only by the loader) and driving Chromium over the DevTools
+protocol, since the `--screenshot` flag hangs in this environment. Method and obstacle recorded in
+[WORKSTATION-SCREENSHOTS.md](WORKSTATION-SCREENSHOTS.md).
 
-- `npm ci` and `npm run build` both **succeed** here. `web/dist` builds and the server serves it: every
-  route returned HTTP 200 against the live process.
-- No browser binary is obtainable. Playwright and Puppeteer download their browsers from
-  `cdn.playwright.dev` and `storage.googleapis.com`, neither of which is reachable. `@sparticuz/chromium`
-  ships a real 227 MB Chromium inside its npm tarball and extracts cleanly, but it needs `libnspr4.so`,
-  `libnss3.so` and `libnssutil3.so`; those are absent, and `deb.debian.org` is unreachable so they cannot be
-  installed. No copy of the NSS libraries exists anywhere on the filesystem.
-
-So the blocker is exactly three shared libraries, not the application. On any machine with a browser or
-with `apt` available, `bash run_workstation.sh` then a capture of `http://localhost:8000` produces them.
-**No stand-in image is added**, because a fabricated screenshot of a real product is the worst possible
-artifact for this project.
+The captures show the two extremes of the same scenario — Gate 2 blocking a 147.7 bpm rate as
+exercise-explained, and 187.3 bpm at the hard ceiling escalating instead.
 
 ### 8. Live-demo recording
 
